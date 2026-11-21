@@ -18,6 +18,11 @@ enum SpaceKind {
     case special
     case full
     case desktop
+    case pinned
+}
+
+enum PinnedRole {
+    case terminal
 }
 
 struct SpaceInfo {
@@ -43,6 +48,9 @@ struct SpaceSnapshot {
     private(set) var knownSpaces: Set<UInt64> = []
     var allMRU: [UInt64] = []
     var expectedFinal: UInt64?
+
+    static let terminalBundles: Set<String> = ["com.apple.Terminal", "net.kovidgoyal.kitty"]
+    var pinnedSpaces: [PinnedRole: [UInt64]] = [:]
 
     func startTracking() {
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -151,6 +159,7 @@ struct SpaceSnapshot {
     }
 
     func classify(_ snap: SpaceSnapshot) -> [UInt64: SpaceKind] {
+        pinnedSpaces = [:]
         var kinds: [UInt64: SpaceKind] = [:]
         var fullIds = Set<UInt64>()
         for s in snap.spaces {
@@ -182,14 +191,23 @@ struct SpaceSnapshot {
                 bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
                 bundles[pid] = bundle
             }
-            guard let name = bundle, Config.shared.specialBundles.contains(name) else { continue }
+            guard let name = bundle else { continue }
+            let role: PinnedRole? = Self.terminalBundles.contains(name) ? .terminal : nil
+            guard role != nil || Config.shared.specialBundles.contains(name) else { continue }
             let arr = [NSNumber(value: id)] as CFArray
             guard let raw = SLSCopySpacesForWindows(cid, 0x7, arr)?.takeRetainedValue() else {
                 continue
             }
             for s in (raw as NSArray).compactMap({ ($0 as? NSNumber)?.uint64Value })
             where fullIds.contains(s) {
-                kinds[s] = .special
+                if let role {
+                    kinds[s] = .pinned
+                    if !(pinnedSpaces[role]?.contains(s) ?? false) {
+                        pinnedSpaces[role, default: []].append(s)
+                    }
+                } else if kinds[s] != .pinned {
+                    kinds[s] = .special
+                }
             }
         }
         return kinds
