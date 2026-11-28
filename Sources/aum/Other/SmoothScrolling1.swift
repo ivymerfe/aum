@@ -20,9 +20,10 @@ final class SmoothScrolling1: @unchecked Sendable {
   private var momentumKilled = false
 
   private let lock = OSAllocatedUnfairLock()
-  private let wake = DispatchSemaphore(value: 0)
-  private var thread: Thread?
   private var running = false
+  private let queue = DispatchQueue(label: "SmoothScrolling.timer", qos: .userInteractive)
+  private var timer: DispatchSourceTimer?
+  private var activity: NSObjectProtocol?
 
   private static func getDelta(rate: Double) -> Double {
     return 40 * pow(2, rate / 8)
@@ -145,42 +146,22 @@ final class SmoothScrolling1: @unchecked Sendable {
   private func start() {
     guard !running else { return }
     running = true
-    if thread == nil {
-      let t = Thread { [weak self] in self?.loop() }
-      t.qualityOfService = .userInteractive
-      thread = t
-      t.start()
-    }
-    wake.signal()
+    activity = ProcessInfo.processInfo.beginActivity(
+      options: [.userInitiated, .latencyCritical], reason: "SmoothScrolling")
+    let t = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
+    t.schedule(
+      deadline: .now(), repeating: .nanoseconds(Int(1e9 / Self.fps)), leeway: .nanoseconds(0))
+    t.setEventHandler { [weak self] in self?.step() }
+    timer = t
+    t.resume()
   }
 
-  private func loop() {
-    var tb = mach_timebase_info_data_t()
-    mach_timebase_info(&tb)
-    let period = UInt64(1e9 / Self.fps) * UInt64(tb.denom) / UInt64(tb.numer)
-    var policy = thread_time_constraint_policy_data_t(
-      period: UInt32(period),
-      computation: UInt32(period / 4),
-      constraint: UInt32(period / 2),
-      preemptible: 1)
-    let count = mach_msg_type_number_t(
-      MemoryLayout<thread_time_constraint_policy_data_t>.size / MemoryLayout<integer_t>.size)
-    withUnsafeMutablePointer(to: &policy) {
-      $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-        _ = thread_policy_set(
-          mach_thread_self(), thread_policy_flavor_t(THREAD_TIME_CONSTRAINT_POLICY), $0, count)
-      }
-    }
-    while true {
-      wake.wait()
-      var next = mach_absolute_time()
-      while true {
-        next += period
-        mach_wait_until(next)
-        let now = mach_absolute_time()
-        if now > next + period { next = now }
-        if step() { break }
-      }
+  private func stopTimer() {
+    timer?.cancel()
+    timer = nil
+    if let a = activity {
+      ProcessInfo.processInfo.endActivity(a)
+      activity = nil
     }
   }
 
@@ -205,7 +186,10 @@ final class SmoothScrolling1: @unchecked Sendable {
     }
     let f = flags
     let idle = anims[0] == nil && anims[1] == nil
-    if idle { running = false }
+    if idle {
+      running = false
+      stopTimer()
+    }
     lock.unlock()
 
     if o0 != 0 || o1 != 0,
