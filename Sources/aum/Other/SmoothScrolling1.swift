@@ -25,7 +25,7 @@ final class SmoothScrolling1: @unchecked Sendable {
   private var running = false
 
   private static func getDelta(rate: Double) -> Double {
-    return 40 * pow(2, rate / 6)
+    return 40 * pow(2, rate / 8)
   }
 
   private static let minDuration = 0.20
