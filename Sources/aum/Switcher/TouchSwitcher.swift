@@ -44,9 +44,11 @@ import CoreGraphics
         let kinds = switcher.classify(snap)
         switcher.promote(cur)
         let sorted = switcher.ordered(snap.spaces.map(\.id))
-        let left = sorted.filter { kinds[$0] == .special }
+        let left = sorted.filter {
+            kinds[$0] == .special || kinds[$0] == .pinned
+        }
         let right = sorted.filter { id in
-            guard kinds[id] != .special else { return false }
+            guard kinds[id] != .special, kinds[id] != .pinned else { return false }
             if id == cur { return true }
             return wide ? kinds[id] == .desktop : kinds[id] == .full
         }
