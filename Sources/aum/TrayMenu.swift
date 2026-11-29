@@ -92,11 +92,11 @@ import os
       title: "BetterDisplayRotation", isOn: config.betterDisplayRotation,
       action: #selector(toggleBetterDisplayRotation), target: self)
     menu.addStayOpenItem(
-      title: "SmoothScrolling", isOn: config.smoothScrolling,
-      action: #selector(toggleSmoothScrolling), target: self)
+      title: "BetterScrolling", isOn: config.betterScrolling,
+      action: #selector(toggleBetterScrolling), target: self)
     menu.addStayOpenItem(
-      title: "Smooth type: \(config.smoothScrollingType)",
-      action: #selector(changeSmoothType), target: self)
+      title: "Scrolling type: \(config.scrollingType)",
+      action: #selector(changeScrollingType), target: self)
 
     menu.addSeparator()
 
@@ -179,13 +179,13 @@ import os
     config.betterDisplayRotation = sender.state == .on
   }
 
-  @objc private func toggleSmoothScrolling(_ sender: NSButton) {
-    config.smoothScrolling = sender.state == .on
+  @objc private func toggleBetterScrolling(_ sender: NSButton) {
+    config.betterScrolling = sender.state == .on
   }
 
-  @objc private func changeSmoothType(_ sender: NSButton) {
-    config.smoothScrollingType = (config.smoothScrollingType + 1) % 2
-    sender.title = "Smooth type: \(config.smoothScrollingType)"
+  @objc private func changeScrollingType(_ sender: NSButton) {
+    config.scrollingType = (config.scrollingType + 1) % config.scrollingTypeCount
+    sender.title = "Scrolling type: \(config.scrollingType)"
   }
 
   @objc private func toggleCmdTabSwitcher(_ sender: NSButton) {

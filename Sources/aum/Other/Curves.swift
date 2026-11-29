@@ -61,3 +61,57 @@ struct Bezier {
         return abs(d) < 1e-6 ? 0 : dy(t) / d
     }
 }
+
+struct Polynomial {
+    let s: Double
+
+    init(slope: Double) {
+        s = slope
+    }
+
+    private func w(_ u: Double) -> Double {
+        0.6 * (1 - (1 - u) * (1 - u)) + 0.4 * u
+    }
+
+    func value(_ u: Double) -> Double {
+        if u <= 0 { return 0 }
+        if u >= 1 { return 1 }
+        let w = w(u)
+        let m = 1 - u
+        return min(w * w * (3 - 2 * w) + s * u * m * m, 1)
+    }
+
+    func slope(_ u: Double) -> Double {
+        let u = min(max(u, 0), 1)
+        let m = 1 - u
+        let w = w(u)
+        return 6 * w * (1 - w) * (1.2 * m + 0.4) + s * m * (1 - 3 * u)
+    }
+}
+
+enum ScrollCurve {
+    case polynomial(Polynomial)
+    case bezier(Bezier)
+
+    static func make(type: Int, slope: Double) -> ScrollCurve {
+        type == 1 ? .bezier(Bezier(slope: slope)) : .polynomial(Polynomial(slope: slope))
+    }
+
+    static func maxSlope(type: Int) -> Double {
+        type == 1 ? 2.5 : 1.5
+    }
+
+    func value(_ u: Double) -> Double {
+        switch self {
+        case .polynomial(let c): return c.value(u)
+        case .bezier(let c): return c.value(u)
+        }
+    }
+
+    func slope(_ u: Double) -> Double {
+        switch self {
+        case .polynomial(let c): return c.slope(u)
+        case .bezier(let c): return c.slope(u)
+        }
+    }
+}
