@@ -4,8 +4,9 @@
     @UserDefault var windowControls = true
 
     @UserDefault var betterDisplayRotation = true
+    @UserDefault var linearScrolling = false
     @UserDefault var smoothScrolling = true
-    @UserDefault var smoothScrollingType = 1
+    @UserDefault var scrollSpeed = 200.0
 
     @UserDefault var cmdTabSwitcher = true
     @UserDefault var altTapSwitcher = true

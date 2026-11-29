@@ -17,6 +17,9 @@ import os
   let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
   private var specialItem: NSMenuItem!
 
+  private var linearScrollingItem: NSMenuItem!
+  private var smoothScrollingItem: NSMenuItem!
+
   private static let shouldDelayInit = terminateExistingInstance(force: false)
   private var timesHandledReopen = 0
 
@@ -91,12 +94,12 @@ import os
     menu.addStayOpenItem(
       title: "BetterDisplayRotation", isOn: config.betterDisplayRotation,
       action: #selector(toggleBetterDisplayRotation), target: self)
-    menu.addStayOpenItem(
+    linearScrollingItem = menu.addStayOpenItem(
+      title: "LinearScrolling", isOn: config.linearScrolling,
+      action: #selector(toggleLinearScrolling), target: self)
+    smoothScrollingItem = menu.addStayOpenItem(
       title: "SmoothScrolling", isOn: config.smoothScrolling,
       action: #selector(toggleSmoothScrolling), target: self)
-    menu.addStayOpenItem(
-      title: "Smooth type: \(config.smoothScrollingType)",
-      action: #selector(changeSmoothType), target: self)
 
     menu.addSeparator()
 
@@ -179,13 +182,18 @@ import os
     config.betterDisplayRotation = sender.state == .on
   }
 
-  @objc private func toggleSmoothScrolling(_ sender: NSButton) {
-    config.smoothScrolling = sender.state == .on
+  @objc private func toggleLinearScrolling(_ sender: NSButton) {
+    config.linearScrolling = sender.state == .on
+    config.smoothScrolling = false
+    smoothScrollingItem.state = .off
+    smoothScrollingItem.view?.needsDisplay = true
   }
 
-  @objc private func changeSmoothType(_ sender: NSButton) {
-    config.smoothScrollingType = (config.smoothScrollingType + 1) % 2
-    sender.title = "Smooth type: \(config.smoothScrollingType)"
+  @objc private func toggleSmoothScrolling(_ sender: NSButton) {
+    config.smoothScrolling = sender.state == .on
+    config.linearScrolling = false
+    linearScrollingItem.state = .off
+    linearScrollingItem.view?.needsDisplay = true
   }
 
   @objc private func toggleCmdTabSwitcher(_ sender: NSButton) {
