@@ -27,7 +27,7 @@ final class SmoothScrolling0: @unchecked Sendable {
     private var activity: NSObjectProtocol?
 
     private static func getDelta(rate: Double) -> Double {
-        return 40 * pow(2, rate / 8)
+        return 200 * pow(2, rate / 15)
     }
 
     private static let minDuration = 0.20
@@ -176,7 +176,7 @@ final class SmoothScrolling0: @unchecked Sendable {
         let t = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
         t.schedule(
             deadline: .now(), repeating: .nanoseconds(Int(1e9 / Self.fps)), leeway: .nanoseconds(0))
-        t.setEventHandler { [weak self] in self?.step() }
+        t.setEventHandler { Self.shared.step() }
         timer = t
         t.resume()
     }
@@ -191,7 +191,7 @@ final class SmoothScrolling0: @unchecked Sendable {
     }
 
     private var acc = [0.0, 0.0]
-    private func step() -> Bool {
+    private func step() {
         lock.lock()
         let now = CACurrentMediaTime()
         var o0: Int32 = 0
@@ -229,7 +229,6 @@ final class SmoothScrolling0: @unchecked Sendable {
             markSynthetic(e)
             e.post(tap: .cghidEventTap)
         }
-        return idle
     }
 
     private func cancel() {
