@@ -15,25 +15,7 @@ import os
 
   private var launchAtLoginItem: NSMenuItem!
   let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-
-  private var altKeysItem: NSMenuItem!
-  private var layoutSwitcherItem: NSMenuItem!
-  private var windowControlsItem: NSMenuItem!
-
-  private var betterDisplayRotationItem: NSMenuItem!
-  private var smoothScrollingItem: NSMenuItem!
-  private var smoothScrollingTypeItem: NSMenuItem!
-
-  private var cmdTabSwitcherItem: NSMenuItem!
-  private var altTapSwitcherItem: NSMenuItem!
-  private var groupSwitcherItem: NSMenuItem!
-  private var gestureSwitcherItem: NSMenuItem!
   private var specialItem: NSMenuItem!
-
-  private var touchMiddleClickItem: NSMenuItem!
-  private var tapToClickItem: NSMenuItem!
-  private var touchNavigationItem: NSMenuItem!
-  private var touchRightClickItem: NSMenuItem!
 
   private static let shouldDelayInit = terminateExistingInstance(force: false)
   private var timesHandledReopen = 0
@@ -95,113 +77,68 @@ import os
 
     menu.addSeparator()
 
-    altKeysItem = menu.addItem(
-      withTitle: "AltKeys",
-      action: #selector(toggleAltKeys),
-      target: self
-    )
-
-    layoutSwitcherItem = menu.addItem(
-      withTitle: "LayoutSwitcher",
-      action: #selector(toggleLayoutSwitcher),
-      target: self
-    )
-
-    windowControlsItem = menu.addItem(
-      withTitle: "WindowControls",
-      action: #selector(toggleWindowControls),
-      target: self
-    )
+    menu.addStayOpenItem(
+      title: "AltKeys", isOn: config.altKeys, action: #selector(toggleAltKeys), target: self)
+    menu.addStayOpenItem(
+      title: "LayoutSwitcher", isOn: config.layoutSwitcher,
+      action: #selector(toggleLayoutSwitcher), target: self)
+    menu.addStayOpenItem(
+      title: "WindowControls", isOn: config.windowControls,
+      action: #selector(toggleWindowControls), target: self)
 
     menu.addSeparator()
 
-    betterDisplayRotationItem = menu.addItem(
-      withTitle: "BetterDisplayRotation",
-      action: #selector(toggleBetterDisplayRotation),
-      target: self
-    )
-    smoothScrollingItem = menu.addItem(
-      withTitle: "SmoothScrolling",
-      action: #selector(toggleSmoothScrolling),
-      target: self
-    )
-    smoothScrollingTypeItem = menu.addItem(
-      withTitle: "Smooth type: \(config.smoothScrollingType)",
-      action: #selector(changeSmoothType),
-      target: self
-    )
+    menu.addStayOpenItem(
+      title: "BetterDisplayRotation", isOn: config.betterDisplayRotation,
+      action: #selector(toggleBetterDisplayRotation), target: self)
+    menu.addStayOpenItem(
+      title: "SmoothScrolling", isOn: config.smoothScrolling,
+      action: #selector(toggleSmoothScrolling), target: self)
+    menu.addStayOpenItem(
+      title: "Smooth type: \(config.smoothScrollingType)",
+      action: #selector(changeSmoothType), target: self)
 
     menu.addSeparator()
 
-    cmdTabSwitcherItem = menu.addItem(
-      withTitle: "Switcher - CmdTab",
-      action: #selector(toggleCmdTabSwitcher),
-      target: self
-    )
-    altTapSwitcherItem = menu.addItem(
-      withTitle: "Switcher - Alt tap",
-      action: #selector(toggleAltTapSwitcher),
-      target: self
-    )
-    groupSwitcherItem = menu.addItem(
-      withTitle: "Switcher - Groups",
-      action: #selector(toggleGroupSwitcher),
-      target: self
-    )
-    gestureSwitcherItem = menu.addItem(
-      withTitle: "Switcher - Gestures",
-      action: #selector(toggleGestureSwitcher),
-      target: self
-    )
+    menu.addStayOpenItem(
+      title: "Switcher - CmdTab", isOn: config.cmdTabSwitcher,
+      action: #selector(toggleCmdTabSwitcher), target: self)
+    menu.addStayOpenItem(
+      title: "Switcher - Alt tap", isOn: config.altTapSwitcher,
+      action: #selector(toggleAltTapSwitcher), target: self)
+    menu.addStayOpenItem(
+      title: "Switcher - Groups", isOn: config.groupSwitcher,
+      action: #selector(toggleGroupSwitcher), target: self)
+    menu.addStayOpenItem(
+      title: "Switcher - Gestures", isOn: config.gestureSwitcher,
+      action: #selector(toggleGestureSwitcher), target: self)
 
-    specialItem = menu.addItem(
-      withTitle: "Set as special",
+    specialItem = menu.addStayOpenItem(
+      title: "Set as special",
       action: #selector(toggleSpecial),
       target: self
     )
 
     menu.addSeparator()
 
-    touchMiddleClickItem = menu.addItem(
-      withTitle: "TouchMiddleClick",
-      action: #selector(toggleTouchMiddleClick),
-      target: self
-    )
-    tapToClickItem = menu.addItem(
-      withTitle: "Tap to click", action: #selector(toggleTapToClick), target: self)
-
-    touchNavigationItem = menu.addItem(
-      withTitle: "TouchNavigation",
-      action: #selector(toggleTouchNavigation),
-      target: self
-    )
-    touchRightClickItem = menu.addItem(
-      withTitle: "TouchRightClick",
-      action: #selector(toggleTouchRightClick),
-      target: self
-    )
-
-    altKeysItem.state = config.altKeys ? .on : .off
-    layoutSwitcherItem.state = config.layoutSwitcher ? .on : .off
-    windowControlsItem.state = config.windowControls ? .on : .off
-
-    betterDisplayRotationItem.state = config.betterDisplayRotation ? .on : .off
-    smoothScrollingItem.state = config.smoothScrolling ? .on : .off
-
-    cmdTabSwitcherItem.state = config.cmdTabSwitcher ? .on : .off
-    altTapSwitcherItem.state = config.altTapSwitcher ? .on : .off
-    groupSwitcherItem.state = config.groupSwitcher ? .on : .off
-    gestureSwitcherItem.state = config.gestureSwitcher ? .on : .off
-
-    touchMiddleClickItem.state = config.touchMiddleClick ? .on : .off
-    tapToClickItem.state = config.tapToClick ? .on : .off
-    touchNavigationItem.state = config.touchNavigation ? .on : .off
-    touchRightClickItem.state = config.touchRightClick ? .on : .off
+    menu.addStayOpenItem(
+      title: "TouchMiddleClick", isOn: config.touchMiddleClick,
+      action: #selector(toggleTouchMiddleClick), target: self)
+    menu.addStayOpenItem(
+      title: "Tap to click", isOn: config.tapToClick,
+      action: #selector(toggleTapToClick), target: self)
+    menu.addStayOpenItem(
+      title: "TouchNavigation", isOn: config.touchNavigation,
+      action: #selector(toggleTouchNavigation), target: self)
+    menu.addStayOpenItem(
+      title: "TouchRightClick", isOn: config.touchRightClick,
+      action: #selector(toggleTouchRightClick), target: self)
 
     return menu
   }
 
   func menuWillOpen(_ menu: NSMenu) {
+    defer { specialItem.view?.needsDisplay = true }
     guard let app = frontmostApp(), let id = app.bundleIdentifier else {
       specialItem.title = "Set as special"
       specialItem.isEnabled = false
@@ -213,86 +150,74 @@ import os
     specialItem.isEnabled = true
   }
 
-  // Keyboard
-  @objc private func toggleAltKeys(sender: NSButton) {
-    config.altKeys = (altKeysItem.state == .off)
-    altKeysItem.state = config.altKeys ? .on : .off
+  @objc private func toggleSpecial() {
+    guard let app = frontmostApp(), let id = app.bundleIdentifier else { return }
+    let name = app.localizedName ?? id
+    if config.specialBundles.contains(id) {
+      config.specialBundles.remove(id)
+      specialItem.title = "Set as special: \(name)"
+    } else {
+      config.specialBundles.insert(id)
+      specialItem.title = "Remove special: \(name)"
+    }
   }
 
-  @objc private func toggleLayoutSwitcher(sender: NSButton) {
-    config.layoutSwitcher = (layoutSwitcherItem.state == .off)
-    layoutSwitcherItem.state = config.layoutSwitcher ? .on : .off
+  @objc private func toggleAltKeys(_ sender: NSButton) {
+    config.altKeys = sender.state == .on
+  }
+
+  @objc private func toggleLayoutSwitcher(_ sender: NSButton) {
+    config.layoutSwitcher = sender.state == .on
     LayoutSwitcher.shared.reload()
   }
 
-  @objc private func toggleWindowControls(sender: NSButton) {
-    config.windowControls = (windowControlsItem.state == .off)
-    windowControlsItem.state = config.windowControls ? .on : .off
+  @objc private func toggleWindowControls(_ sender: NSButton) {
+    config.windowControls = sender.state == .on
   }
 
-  // Other
-  @objc private func toggleBetterDisplayRotation(sender: NSButton) {
-    config.betterDisplayRotation = (betterDisplayRotationItem.state == .off)
-    betterDisplayRotationItem.state = config.betterDisplayRotation ? .on : .off
+  @objc private func toggleBetterDisplayRotation(_ sender: NSButton) {
+    config.betterDisplayRotation = sender.state == .on
   }
 
-  @objc private func toggleSmoothScrolling(sender: NSButton) {
-    config.smoothScrolling = (smoothScrollingItem.state == .off)
-    smoothScrollingItem.state = config.smoothScrolling ? .on : .off
+  @objc private func toggleSmoothScrolling(_ sender: NSButton) {
+    config.smoothScrolling = sender.state == .on
   }
 
-  @objc private func changeSmoothType(sender: NSButton) {
+  @objc private func changeSmoothType(_ sender: NSButton) {
     config.smoothScrollingType = (config.smoothScrollingType + 1) % 2
-    smoothScrollingTypeItem.title = "Smooth type: \(config.smoothScrollingType)"
+    sender.title = "Smooth type: \(config.smoothScrollingType)"
   }
 
-  // Switcher
-  @objc private func toggleCmdTabSwitcher(sender: NSButton) {
-    config.cmdTabSwitcher = (cmdTabSwitcherItem.state == .off)
-    cmdTabSwitcherItem.state = config.cmdTabSwitcher ? .on : .off
+  @objc private func toggleCmdTabSwitcher(_ sender: NSButton) {
+    config.cmdTabSwitcher = sender.state == .on
   }
 
-  @objc private func toggleAltTapSwitcher(sender: NSButton) {
-    config.altTapSwitcher = (altTapSwitcherItem.state == .off)
-    altTapSwitcherItem.state = config.altTapSwitcher ? .on : .off
+  @objc private func toggleAltTapSwitcher(_ sender: NSButton) {
+    config.altTapSwitcher = sender.state == .on
   }
 
-  @objc private func toggleGroupSwitcher(sender: NSButton) {
-    config.groupSwitcher = (groupSwitcherItem.state == .off)
-    groupSwitcherItem.state = config.groupSwitcher ? .on : .off
+  @objc private func toggleGroupSwitcher(_ sender: NSButton) {
+    config.groupSwitcher = sender.state == .on
   }
 
-  @objc private func toggleGestureSwitcher(sender: NSButton) {
-    config.gestureSwitcher = (gestureSwitcherItem.state == .off)
-    gestureSwitcherItem.state = config.gestureSwitcher ? .on : .off
+  @objc private func toggleGestureSwitcher(_ sender: NSButton) {
+    config.gestureSwitcher = sender.state == .on
   }
 
-  @objc private func toggleSpecial() {
-    guard let id = frontmostApp()?.bundleIdentifier else { return }
-    var set = config.specialBundles
-    if set.contains(id) { set.remove(id) } else { set.insert(id) }
-    config.specialBundles = set
+  @objc private func toggleTouchMiddleClick(_ sender: NSButton) {
+    config.touchMiddleClick = sender.state == .on
   }
 
-  // Touch
-  @objc private func toggleTouchMiddleClick(sender: NSButton) {
-    config.touchMiddleClick = (touchMiddleClickItem.state == .off)
-    touchMiddleClickItem.state = config.touchMiddleClick ? .on : .off
+  @objc private func toggleTapToClick(_ sender: NSButton) {
+    config.tapToClick = sender.state == .on
   }
 
-  @objc private func toggleTapToClick(sender: NSButton) {
-    config.tapToClick = sender.state == .off
-    tapToClickItem.state = config.tapToClick ? .on : .off
+  @objc private func toggleTouchNavigation(_ sender: NSButton) {
+    config.touchNavigation = sender.state == .on
   }
 
-  @objc private func toggleTouchNavigation(sender: NSButton) {
-    config.touchNavigation = (touchNavigationItem.state == .off)
-    touchNavigationItem.state = config.touchNavigation ? .on : .off
-  }
-
-  @objc private func toggleTouchRightClick(sender: NSButton) {
-    config.touchRightClick = (touchRightClickItem.state == .off)
-    touchRightClickItem.state = config.touchRightClick ? .on : .off
+  @objc private func toggleTouchRightClick(_ sender: NSButton) {
+    config.touchRightClick = sender.state == .on
   }
 
   @objc private func openAccessibilitySettings() {
@@ -439,6 +364,59 @@ extension TrayMenu {
   }
 }
 
+@MainActor
+final class MenuItemView: NSView {
+  var toggles = true
+  private var hovered = false {
+    didSet { needsDisplay = true }
+  }
+
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+    addTrackingArea(
+      NSTrackingArea(
+        rect: .zero,
+        options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+        owner: self
+      ))
+  }
+
+  required init?(coder: NSCoder) { fatalError() }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    hovered = false
+  }
+
+  override func mouseEntered(with event: NSEvent) { hovered = true }
+  override func mouseExited(with event: NSEvent) { hovered = false }
+
+  override func draw(_ dirtyRect: NSRect) {
+    guard let item = enclosingMenuItem else { return }
+    if hovered && item.isEnabled {
+      NSColor.labelColor.withAlphaComponent(0.1).setFill()
+      NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 0), xRadius: 4, yRadius: 4).fill()
+    }
+    let attrs: [NSAttributedString.Key: Any] = [
+      .font: NSFont.menuFont(ofSize: 0),
+      .foregroundColor: item.isEnabled ? NSColor.labelColor : NSColor.disabledControlTextColor,
+    ]
+    let y = (bounds.height - 16) / 2
+    if item.state == .on { ("✓" as NSString).draw(at: NSPoint(x: 12, y: y), withAttributes: attrs) }
+    (item.title as NSString).draw(at: NSPoint(x: 28, y: y), withAttributes: attrs)
+  }
+
+  override func mouseDown(with event: NSEvent) {}
+
+  override func mouseUp(with event: NSEvent) {
+    guard let item = enclosingMenuItem, item.isEnabled, let action = item.action else { return }
+    if toggles { item.state = item.state == .on ? .off : .on }
+    NSApp.sendAction(action, to: item.target, from: item)
+    needsDisplay = true
+  }
+}
+
+@MainActor
 extension NSMenu {
   func addItem(
     withTitle string: String, action selector: Selector, target: AnyObject,
@@ -455,5 +433,19 @@ extension NSMenu {
 
   func addSeparator() {
     self.addItem(.separator())
+  }
+
+  @discardableResult
+  func addStayOpenItem(title: String, isOn: Bool? = nil, action: Selector, target: AnyObject)
+    -> NSMenuItem
+  {
+    let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+    item.target = target
+    item.state = (isOn ?? false) ? .on : .off
+    let view = MenuItemView(frame: NSRect(x: 0, y: 0, width: 240, height: 22))
+    view.toggles = isOn != nil
+    item.view = view
+    addItem(item)
+    return item
   }
 }
