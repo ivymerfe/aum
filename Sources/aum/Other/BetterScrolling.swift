@@ -10,8 +10,8 @@ final class BetterScrolling: @unchecked Sendable {
     private static let maxInstantRate = 50.0
     private static let rateTau = 0.08
     private static let idleDecayTau = 0.12
-    private static let minDuration = 0.20
-    private static let maxDuration = 0.40
+    private static let minDuration = 0.15
+    private static let maxDuration = 0.30
 
     private static let deltaFields: [(CGEventField, CGEventField, CGEventField)] = [
         (
@@ -49,11 +49,11 @@ final class BetterScrolling: @unchecked Sendable {
     private var momentumKilled = false
 
     private static func getDelta(rate: Double) -> Double {
-        200 * pow(2, rate / 15)
+        100 * pow(2, rate / 15)
     }
 
     private static func getDuration(delta: Double) -> Double {
-        let n = min(sqrt(abs(delta) / 4000), 1)
+        let n = min(sqrt(abs(delta) / 8000), 1)
         return maxDuration + (minDuration - maxDuration) * n
     }
 

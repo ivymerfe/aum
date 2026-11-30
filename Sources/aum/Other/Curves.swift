@@ -98,7 +98,7 @@ enum ScrollCurve {
     }
 
     static func maxSlope(type: Int) -> Double {
-        type == 1 ? 2.5 : 1.5
+        type == 1 ? 1 / Bezier.x1 : 1.5
     }
 
     func value(_ u: Double) -> Double {
