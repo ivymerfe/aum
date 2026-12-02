@@ -78,7 +78,10 @@ func markSynthetic(_ event: CGEvent) {
     if WindowControls.shared.handleEvent(type: type, event: event) {
       return nil
     }
-    if BetterScrolling.shared.handleEvent(type: type, event: event) {
+    if LinearScrolling.shared.handleEvent(type: type, event: event) {
+      return nil
+    }
+    if SmoothScrolling.shared.handleEvent(type: type, event: event) {
       return nil
     }
     if GroupSwitcher.shared.handleEvent(type: type, event: event) {

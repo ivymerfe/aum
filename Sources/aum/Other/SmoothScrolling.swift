@@ -4,24 +4,10 @@ import Foundation
 import QuartzCore
 import os
 
-final class BetterScrolling: @unchecked Sendable {
-    static let shared = BetterScrolling()
+final class SmoothScrolling: @unchecked Sendable {
+    static let shared = SmoothScrolling()
 
-    private static let frames = 50
-    private static let maxInstantRate = 50.0
-    private static let rateTau = 0.08
-    private static let idleDecayTau = 0.12
-
-    private static let deltaFields: [(CGEventField, CGEventField, CGEventField)] = [
-        (
-            .scrollWheelEventDeltaAxis1, .scrollWheelEventPointDeltaAxis1,
-            .scrollWheelEventFixedPtDeltaAxis1
-        ),
-        (
-            .scrollWheelEventDeltaAxis2, .scrollWheelEventPointDeltaAxis2,
-            .scrollWheelEventFixedPtDeltaAxis2
-        ),
-    ]
+    private static let frames = 12
 
     private struct Anim {
         var v0: Double
@@ -34,7 +20,7 @@ final class BetterScrolling: @unchecked Sendable {
         var frame = 0
 
         init(distance: Double, v0: Double, a0: Double) {
-            let t = Double(BetterScrolling.frames)
+            let t = Double(SmoothScrolling.frames)
             let a = distance - v0 * t - a0 * t * t / 2
             let b = -v0 - a0 * t
             let c = -a0
@@ -86,14 +72,10 @@ final class BetterScrolling: @unchecked Sendable {
         link = l
     }
 
-    private static func getDelta(rate: Double) -> Double {
-        250
-    }
-
     func handleEvent(type: CGEventType, event: CGEvent) -> Bool {
         guard type == .scrollWheel,
-            let mode = MainActor.assumeIsolated({
-                Config.shared.betterScrolling ? Config.shared.scrollingType : nil
+            MainActor.assumeIsolated({
+                Config.shared.smoothScrolling
             })
         else { return false }
 
@@ -103,28 +85,16 @@ final class BetterScrolling: @unchecked Sendable {
         if let result = handleNative(event) { return result }
         if trackpadMomentum { stopMomentum() }
 
-        let now = CACurrentMediaTime()
-        var out = [0.0, 0.0]
         var animated = false
-
         for i in 0..<2 {
             guard let sign = Self.sign(of: event, axis: i) else { continue }
             if sign != lastSign[i] {
                 lastSign[i] = sign
                 reset(axis: i)
             }
-            let increment = -sign * Self.getDelta(rate: updateRate(axis: i, now: now))
-            if mode == 1 {
-                out[i] = increment
-            } else {
-                retarget(axis: i, increment: increment)
-                animated = true
-            }
-        }
-
-        if mode == 1 {
-            apply(out, to: event)
-            return false
+            let increment = -sign * 300
+            retarget(axis: i, increment: increment)
+            animated = true
         }
         if animated {
             flags = event.flags
@@ -155,39 +125,22 @@ final class BetterScrolling: @unchecked Sendable {
         return false
     }
 
+    private static let deltaFields: [(CGEventField, CGEventField, CGEventField)] = [
+        (
+            .scrollWheelEventDeltaAxis1, .scrollWheelEventPointDeltaAxis1,
+            .scrollWheelEventFixedPtDeltaAxis1
+        ),
+        (
+            .scrollWheelEventDeltaAxis2, .scrollWheelEventPointDeltaAxis2,
+            .scrollWheelEventFixedPtDeltaAxis2
+        ),
+    ]
     private static func sign(of event: CGEvent, axis i: Int) -> Double? {
         let (deltaField, _, fixedField) = deltaFields[i]
         let d = event.getIntegerValueField(deltaField)
         let f = event.getDoubleValueField(fixedField)
         let value = d != 0 ? Double(d) : f
         return value == 0 ? nil : (value > 0 ? 1 : -1)
-    }
-
-    private func updateRate(axis i: Int, now: Double) -> Double {
-        let instantRate: Double
-        if let prev = lastTickTime[i] {
-            let dt = max(now - prev, 1.0 / Self.maxInstantRate)
-            smoothedEventRate[i] *= exp(-dt / Self.idleDecayTau)
-            instantRate = min(1.0 / dt, Self.maxInstantRate)
-        } else {
-            instantRate = 1.0
-        }
-        lastTickTime[i] = now
-
-        let tickDt = 1.0 / max(instantRate, 1.0)
-        let alpha = 1.0 - exp(-tickDt / Self.rateTau)
-        smoothedEventRate[i] += alpha * (instantRate - smoothedEventRate[i])
-        return smoothedEventRate[i]
-    }
-
-    private func apply(_ values: [Double], to event: CGEvent) {
-        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-        for (i, (deltaField, pointField, fixedField)) in Self.deltaFields.enumerated() {
-            let whole = values[i].rounded()
-            event.setIntegerValueField(deltaField, value: Int64(whole))
-            event.setIntegerValueField(pointField, value: Int64(whole))
-            event.setDoubleValueField(fixedField, value: whole / 10)
-        }
     }
 
     private func retarget(axis i: Int, increment: Double) {
