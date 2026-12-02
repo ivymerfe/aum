@@ -1,76 +1,82 @@
+import AppKit
 import CoreGraphics
-import CoreVideo
 import Foundation
 import QuartzCore
 import os
 
+struct ScrollAnim {
+    static let frames = 24
+    
+    var v0: Double
+    var a0: Double
+    var c3: Double
+    var c4: Double
+    var c5: Double
+    var distance: Double
+    var done = 0.0
+    var frame = 0
+
+    init(distance: Double, v0: Double, a0: Double) {
+        let t = Double(ScrollAnim.frames)
+        let a = distance - v0 * t - a0 * t * t / 2
+        let b = -v0 - a0 * t
+        let c = -a0
+        self.distance = distance
+        self.v0 = v0
+        self.a0 = a0
+        c3 = (20 * a - 8 * b * t + c * t * t) / (2 * t * t * t)
+        c4 = (-30 * a + 14 * b * t - 2 * c * t * t) / (2 * pow(t, 4))
+        c5 = (12 * a - 6 * b * t + c * t * t) / (2 * pow(t, 5))
+    }
+
+    func position(_ f: Int) -> Double {
+        let t = Double(f)
+        return t * (v0 + t * (a0 / 2 + t * (c3 + t * (c4 + t * c5))))
+    }
+
+    func velocity(_ t: Double) -> Double {
+        v0 + t * (a0 + t * (3 * c3 + t * (4 * c4 + t * 5 * c5)))
+    }
+
+    func acceleration(_ t: Double) -> Double {
+        a0 + t * (6 * c3 + t * (12 * c4 + t * 20 * c5))
+    }
+}
+
+private final class DisplayTicker: NSObject {
+    private var link: CADisplayLink?
+    private let handler: (CADisplayLink) -> Void
+
+    init(handler: @escaping (CADisplayLink) -> Void) {
+        self.handler = handler
+        super.init()
+        let screen = NSScreen.main ?? NSScreen.screens.first
+        link = screen?.displayLink(target: self, selector: #selector(tick(_:)))
+        link?.add(to: .main, forMode: .common)
+        link?.isPaused = true
+    }
+
+    @objc private func tick(_ l: CADisplayLink) { handler(l) }
+
+    func setRunning(_ r: Bool) { link?.isPaused = !r }
+}
+
 final class SmoothScrolling: @unchecked Sendable {
     static let shared = SmoothScrolling()
 
-    private static let frames = 12
-
-    private struct Anim {
-        var v0: Double
-        var a0: Double
-        var c3: Double
-        var c4: Double
-        var c5: Double
-        var distance: Double
-        var done = 0.0
-        var frame = 0
-
-        init(distance: Double, v0: Double, a0: Double) {
-            let t = Double(SmoothScrolling.frames)
-            let a = distance - v0 * t - a0 * t * t / 2
-            let b = -v0 - a0 * t
-            let c = -a0
-            self.distance = distance
-            self.v0 = v0
-            self.a0 = a0
-            c3 = (20 * a - 8 * b * t + c * t * t) / (2 * t * t * t)
-            c4 = (-30 * a + 14 * b * t - 2 * c * t * t) / (2 * pow(t, 4))
-            c5 = (12 * a - 6 * b * t + c * t * t) / (2 * pow(t, 5))
-        }
-
-        func position(_ f: Int) -> Double {
-            let t = Double(f)
-            return t * (v0 + t * (a0 / 2 + t * (c3 + t * (c4 + t * c5))))
-        }
-
-        func velocity(_ t: Double) -> Double {
-            v0 + t * (a0 + t * (3 * c3 + t * (4 * c4 + t * 5 * c5)))
-        }
-
-        func acceleration(_ t: Double) -> Double {
-            a0 + t * (6 * c3 + t * (12 * c4 + t * 20 * c5))
-        }
-    }
-
     private let lock = OSAllocatedUnfairLock()
-    private let queue = DispatchQueue(label: "BetterScrolling.link", qos: .userInteractive)
-    private var link: CVDisplayLink?
+    private var ticker: DisplayTicker?
     private var running = false
 
-    private var anims: [Anim?] = [nil, nil]
+    private var anims: [ScrollAnim?] = [nil, nil]
     private var acc = [0.0, 0.0]
-    private var lastTickTime: [Double?] = [nil, nil]
-    private var smoothedEventRate = [0.0, 0.0]
     private var lastSign = [0.0, 0.0]
     private var flags = CGEventFlags()
 
     private var trackpadMomentum = false
     private var momentumKilled = false
 
-    private init() {
-        var l: CVDisplayLink?
-        CVDisplayLinkCreateWithActiveCGDisplays(&l)
-        guard let l else { return }
-        CVDisplayLinkSetOutputHandler(l) { [unowned self] _, _, _, _, _ in
-            step()
-            return kCVReturnSuccess
-        }
-        link = l
-    }
+    private init() {}
 
     func handleEvent(type: CGEventType, event: CGEvent) -> Bool {
         guard type == .scrollWheel,
@@ -92,7 +98,7 @@ final class SmoothScrolling: @unchecked Sendable {
                 lastSign[i] = sign
                 reset(axis: i)
             }
-            let increment = -sign * 300
+            let increment = -sign * 200
             retarget(axis: i, increment: increment)
             animated = true
         }
@@ -158,46 +164,26 @@ final class SmoothScrolling: @unchecked Sendable {
         let a = a0 * s
         var d = (remaining + increment) * s
 
-        let base = Anim(distance: 0, v0: v, a0: a)
-        let unit = Anim(distance: 1, v0: v, a0: a)
-        for k in 1..<(Self.frames * 2) {
+        let base = ScrollAnim(distance: 0, v0: v, a0: a)
+        let unit = ScrollAnim(distance: 1, v0: v, a0: a)
+        for k in 1..<(ScrollAnim.frames * 2) {
             let t = Double(k) / 2
             let b = base.velocity(t)
             let g = unit.velocity(t) - b
             if g > 1e-9 { d = max(d, -b / g) }
         }
 
-        anims[i] = Anim(distance: d * s, v0: v0, a0: a0)
+        anims[i] = ScrollAnim(distance: d * s, v0: v0, a0: a0)
     }
 
     private func start() {
         guard !running else { return }
         running = true
-        queue.async { [self] in syncLink() }
-    }
-
-    private func syncLink() {
-        let want = lock.withLock { running }
-        if want {
-            if link == nil {
-                var l: CVDisplayLink?
-                CVDisplayLinkCreateWithActiveCGDisplays(&l)
-                guard let l else {
-                    lock.withLock { running = false }
-                    return
-                }
-                CVDisplayLinkSetOutputHandler(l) { [unowned self] _, _, _, _, _ in
-                    step()
-                    return kCVReturnSuccess
-                }
-                link = l
+        DispatchQueue.main.async { [self] in
+            if ticker == nil {
+                ticker = DisplayTicker { [unowned self] _ in step() }
             }
-            if let l = link, !CVDisplayLinkIsRunning(l) {
-                CVDisplayLinkStart(l)
-            }
-        } else if let l = link {
-            CVDisplayLinkStop(l)
-            link = nil
+            ticker?.setRunning(true)
         }
     }
 
@@ -210,7 +196,7 @@ final class SmoothScrolling: @unchecked Sendable {
                 let p = a.position(a.frame)
                 acc[i] += p - a.done
                 a.done = p
-                anims[i] = a.frame >= Self.frames ? nil : a
+                anims[i] = a.frame >= ScrollAnim.frames ? nil : a
             }
             let whole = acc[i].rounded(.towardZero)
             acc[i] -= whole
@@ -220,7 +206,7 @@ final class SmoothScrolling: @unchecked Sendable {
         let f = flags
         if anims[0] == nil && anims[1] == nil {
             running = false
-            queue.async { [self] in syncLink() }
+            ticker?.setRunning(false)
         }
         lock.unlock()
 
@@ -244,8 +230,6 @@ final class SmoothScrolling: @unchecked Sendable {
     private func reset(axis i: Int) {
         anims[i] = nil
         acc[i] = 0
-        lastTickTime[i] = nil
-        smoothedEventRate[i] = 0
     }
 
     private func cancel() {
