@@ -25,7 +25,7 @@ final class LinearScrolling {
         var out = [0.0,0.0]
         for i in 0..<2 {
             guard let sign = Self.sign(of: event, axis: i) else { continue }
-            out[i] = -sign * 200
+            out[i] = -sign * Config.shared.scrollSpeed
         }
         apply(out, to: event)
         return false

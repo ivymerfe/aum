@@ -5,7 +5,7 @@ import QuartzCore
 import os
 
 struct ScrollAnim {
-    static let frames = 12
+    static let frames = 30
     private static let x1 = 0.42
     private static let x2 = 0.58
 
@@ -100,11 +100,13 @@ final class SmoothScrolling: @unchecked Sendable {
     private init() {}
 
     func handleEvent(type: CGEventType, event: CGEvent) -> Bool {
-        guard type == .scrollWheel,
+        guard type == .scrollWheel else { return false }
+
+        let (enabled, speed) =
             MainActor.assumeIsolated({
-                Config.shared.smoothScrolling
+                (Config.shared.smoothScrolling, Config.shared.scrollSpeed)
             })
-        else { return false }
+        guard enabled else { return false }
 
         lock.lock()
         defer { lock.unlock() }
@@ -119,7 +121,7 @@ final class SmoothScrolling: @unchecked Sendable {
                 lastSign[i] = sign
                 reset(axis: i)
             }
-            let increment = -sign * 200
+            let increment = -sign * speed
             retarget(axis: i, increment: increment)
             animated = true
         }
