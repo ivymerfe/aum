@@ -5,41 +5,62 @@ import QuartzCore
 import os
 
 struct ScrollAnim {
-    static let frames = 24
-    
-    var v0: Double
-    var a0: Double
-    var c3: Double
-    var c4: Double
-    var c5: Double
-    var distance: Double
+    static let frames = 12
+    private static let x1 = 0.42
+    private static let x2 = 0.58
+
+    let distance: Double
     var done = 0.0
     var frame = 0
+    private let y1: Double
+    private let cx, bx, ax, cy, by, ay: Double
 
-    init(distance: Double, v0: Double, a0: Double) {
-        let t = Double(ScrollAnim.frames)
-        let a = distance - v0 * t - a0 * t * t / 2
-        let b = -v0 - a0 * t
-        let c = -a0
+    init(distance: Double, slope: Double) {
         self.distance = distance
-        self.v0 = v0
-        self.a0 = a0
-        c3 = (20 * a - 8 * b * t + c * t * t) / (2 * t * t * t)
-        c4 = (-30 * a + 14 * b * t - 2 * c * t * t) / (2 * pow(t, 4))
-        c5 = (12 * a - 6 * b * t + c * t * t) / (2 * pow(t, 5))
+        y1 = slope * Self.x1
+        cx = 3 * Self.x1
+        bx = 3 * (Self.x2 - Self.x1) - cx
+        ax = 1 - cx - bx
+        cy = 3 * y1
+        by = 3 * (1 - y1) - cy
+        ay = 1 - cy - by
+    }
+
+    private func sx(_ s: Double) -> Double { ((ax * s + bx) * s + cx) * s }
+    private func sy(_ s: Double) -> Double { ((ay * s + by) * s + cy) * s }
+    private func dx(_ s: Double) -> Double { (3 * ax * s + 2 * bx) * s + cx }
+    private func dy(_ s: Double) -> Double { (3 * ay * s + 2 * by) * s + cy }
+
+    private func solve(_ x: Double) -> Double {
+        var s = x
+        for _ in 0..<8 {
+            let e = sx(s) - x
+            if abs(e) < 1e-7 { return s }
+            let d = dx(s)
+            if abs(d) < 1e-6 { break }
+            s -= e / d
+        }
+        var lo = 0.0
+        var hi = 1.0
+        s = x
+        for _ in 0..<32 {
+            let e = sx(s)
+            if abs(e - x) < 1e-7 { break }
+            if e < x { lo = s } else { hi = s }
+            s = (lo + hi) / 2
+        }
+        return s
     }
 
     func position(_ f: Int) -> Double {
-        let t = Double(f)
-        return t * (v0 + t * (a0 / 2 + t * (c3 + t * (c4 + t * c5))))
+        let x = min(max(Double(f) / Double(Self.frames), 0), 1)
+        return distance * sy(solve(x))
     }
 
-    func velocity(_ t: Double) -> Double {
-        v0 + t * (a0 + t * (3 * c3 + t * (4 * c4 + t * 5 * c5)))
-    }
-
-    func acceleration(_ t: Double) -> Double {
-        a0 + t * (6 * c3 + t * (12 * c4 + t * 20 * c5))
+    func velocity(_ f: Double) -> Double {
+        let x = min(max(f / Double(Self.frames), 0), 1)
+        let s = solve(x)
+        return distance * dy(s) / dx(s) / Double(Self.frames)
     }
 }
 
@@ -151,29 +172,14 @@ final class SmoothScrolling: @unchecked Sendable {
 
     private func retarget(axis i: Int, increment: Double) {
         var remaining = 0.0
-        var v0 = 0.0
-        var a0 = 0.0
+        var v = 0.0
         if let a = anims[i] {
-            let t = Double(a.frame)
             remaining = a.distance - a.done
-            v0 = a.velocity(t)
-            a0 = a.acceleration(t)
+            v = a.velocity(Double(a.frame))
         }
-        let s: Double = increment < 0 ? -1 : 1
-        let v = v0 * s
-        let a = a0 * s
-        var d = (remaining + increment) * s
-
-        let base = ScrollAnim(distance: 0, v0: v, a0: a)
-        let unit = ScrollAnim(distance: 1, v0: v, a0: a)
-        for k in 1..<(ScrollAnim.frames * 2) {
-            let t = Double(k) / 2
-            let b = base.velocity(t)
-            let g = unit.velocity(t) - b
-            if g > 1e-9 { d = max(d, -b / g) }
-        }
-
-        anims[i] = ScrollAnim(distance: d * s, v0: v0, a0: a0)
+        let d = remaining + increment
+        let slope = d != 0 ? max(0, v * Double(ScrollAnim.frames) / d) : 0
+        anims[i] = ScrollAnim(distance: d, slope: slope)
     }
 
     private func start() {
