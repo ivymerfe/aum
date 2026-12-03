@@ -33,6 +33,7 @@ let restartLog = Logger(
     TouchRightClick.shared.handleTouch(touches: touches, nFingers: nFingers)
     TouchMiddleClick.shared.handleTouch(touches: touches, nFingers: nFingers)
     TouchSwitcher.shared.updateFingers(Int(nFingers))
+    TouchNavigation.shared.updateFingers(Int(nFingers))
     return
   }
 

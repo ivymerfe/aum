@@ -14,17 +14,6 @@ func SLSCopyManagedDisplaySpaces(_ cid: Int32) -> Unmanaged<CFArray>?
 @_silgen_name("SLSCopySpacesForWindows")
 func SLSCopySpacesForWindows(_ cid: Int32, _ mask: Int32, _ wids: CFArray) -> Unmanaged<CFArray>?
 
-enum SpaceKind {
-    case special
-    case full
-    case desktop
-    case pinned
-}
-
-enum PinnedRole {
-    case terminal
-}
-
 struct SpaceInfo {
     let id: UInt64
     let isFull: Bool
@@ -35,22 +24,30 @@ struct SpaceSnapshot {
     let active: UInt64
 }
 
+struct SpaceMap {
+    var priority: [UInt64: Int] = [:]
+    var slots: [UInt64] = []
+}
+
 @MainActor final class SpaceSwitcher {
     static let shared = SpaceSwitcher()
 
     private static let chainWindow: TimeInterval = 0.6
-    private static let sessionSettleTime: TimeInterval = 1.0
-    private static let expectedFinalTimeout: TimeInterval = 1.5
-    private static let virtualSpaceTimeout: TimeInterval = 1.5
+    private static let settleTime: TimeInterval = 1.5
+
+    private static let appPriority: [String: Int] = [
+        "com.brave.Browser": 4,
+        "com.apple.Safari": 4,
+        "com.apple.finder": 3,
+        "net.kovidgoyal.kitty": 2,
+        "com.microsoft.VSCode": 1,
+    ]
 
     var lastGestureTime: CFAbsoluteTime = 0
     var virtualSpace: UInt64 = 0
     private(set) var knownSpaces: Set<UInt64> = []
-    var allMRU: [UInt64] = []
-    var expectedFinal: UInt64?
-
-    static let terminalBundles: Set<String> = ["com.apple.Terminal", "net.kovidgoyal.kitty"]
-    var pinnedSpaces: [PinnedRole: [UInt64]] = [:]
+    private var candidate: UInt64?
+    private var mru: [UInt64] = []
 
     func startTracking() {
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -63,70 +60,69 @@ struct SpaceSnapshot {
         spaceChanged()
     }
 
-    func commitAll() {
-        TouchSwitcher.shared.commit()
-        MruSwitcher.shared.commit()
-        GroupSwitcher.shared.commit()
-    }
-
     private func spaceChanged() {
-        let switcher = SpaceSwitcher.shared
-        guard let snap = switcher.snapshot() else { return }
-        if TouchSwitcher.shared.swipeTracking { return }
-        let now = CFAbsoluteTimeGetCurrent()
-        if TouchSwitcher.shared.pending || MruSwitcher.shared.pending
-            || GroupSwitcher.shared.pending
-        {
-            if now - switcher.lastGestureTime < Self.sessionSettleTime
-                || snap.active == switcher.virtualSpace
-            {
-                return
-            }
-            commitAll()
-        }
-        if let expected = expectedFinal {
-            if now - switcher.lastGestureTime > Self.expectedFinalTimeout {
-                expectedFinal = nil
-            } else if snap.active == expected {
-                expectedFinal = nil
-                return
-            } else {
-                return
-            }
-        }
-        promote(snap.active)
+        guard let snap = snapshot() else { return }
+        if CFAbsoluteTimeGetCurrent() - lastGestureTime < Self.settleTime { return }
+        candidate = snap.active
     }
 
-    func promote(_ id: UInt64) {
-        let known = SpaceSwitcher.shared.knownSpaces
-        allMRU.removeAll { !known.contains($0) }
-        allMRU.removeAll { $0 == id }
-        allMRU.insert(id, at: 0)
+    func track(type: CGEventType, event: CGEvent) {
+        if MruSwitcher.shared.session {
+            MruSwitcher.shared.watch(type: type, event: event)
+            return
+        }
+        let flags = event.flags
+        switch type {
+        case .keyDown, .keyUp:
+            let code = event.getIntegerValueField(.keyboardEventKeycode)
+            if !(flags.contains(.maskAlternate) && GroupSwitcher.keys.contains(code)) { commit() }
+        case .flagsChanged:
+            if !flags.contains(.maskAlternate)
+                || !flags.intersection([.maskCommand, .maskControl]).isEmpty
+            {
+                commit()
+            }
+        case .leftMouseDown, .rightMouseDown, .scrollWheel:
+            commit()
+        default:
+            break
+        }
+    }
+
+    func commit() {
+        GroupSwitcher.shared.reset()
+        MruSwitcher.shared.reset()
+        guard let id = candidate else { return }
+        candidate = nil
+        promote(id)
+    }
+
+    private func promote(_ id: UInt64) {
+        mru.removeAll { $0 == id || !knownSpaces.contains($0) }
+        mru.insert(id, at: 0)
     }
 
     func ordered(_ ids: [UInt64]) -> [UInt64] {
-        var r = allMRU.filter { ids.contains($0) }
-        for id in ids where !r.contains(id) { r.append(id) }
-        return r
+        mru.filter { ids.contains($0) } + ids.filter { !mru.contains($0) }
     }
 
-    func commit(_ id: UInt64) {
-        promote(id)
-        expectedFinal = id
-        SpaceSwitcher.shared.lastGestureTime = CFAbsoluteTimeGetCurrent()
-    }
-
-    func go(from cur: UInt64, to target: UInt64) {
-        guard target != cur else { return }
-        let switcher = SpaceSwitcher.shared
+    func context() -> (snap: SpaceSnapshot, cur: UInt64)? {
+        guard let snap = snapshot() else { return nil }
+        commit()
+        let cur = currentSpace(snap)
+        guard snap.spaces.contains(where: { $0.id == cur }) else { return nil }
         promote(cur)
-        switcher.virtualSpace = cur
-        switcher.navigate(to: target)
-        commit(target)
+        virtualSpace = cur
+        return (snap, cur)
     }
 
-    func currentSpace(_ snap: SpaceSnapshot) -> UInt64 {
-        if CFAbsoluteTimeGetCurrent() - lastGestureTime < Self.virtualSpaceTimeout,
+    func go(to target: UInt64) {
+        navigate(to: target)
+        commit()
+    }
+
+    private func currentSpace(_ snap: SpaceSnapshot) -> UInt64 {
+        if CFAbsoluteTimeGetCurrent() - lastGestureTime < Self.settleTime,
             snap.spaces.contains(where: { $0.id == virtualSpace })
         {
             return virtualSpace
@@ -158,24 +154,20 @@ struct SpaceSnapshot {
         return SpaceSnapshot(spaces: spaces, active: active)
     }
 
-    func classify(_ snap: SpaceSnapshot) -> [UInt64: SpaceKind] {
-        pinnedSpaces = [:]
-        var kinds: [UInt64: SpaceKind] = [:]
-        var fullIds = Set<UInt64>()
+    func classify(_ snap: SpaceSnapshot) -> SpaceMap {
+        var map = SpaceMap()
+        var full = Set<UInt64>()
         for s in snap.spaces {
-            if s.isFull {
-                fullIds.insert(s.id)
-                kinds[s.id] = .full
-            } else {
-                kinds[s.id] = .desktop
-            }
+            map.priority[s.id] = s.isFull ? 0 : -1
+            if s.isFull { full.insert(s.id) }
         }
-        guard !fullIds.isEmpty,
+        guard !full.isEmpty,
             let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]
-        else { return kinds }
+        else { return map }
 
         let cid = CGSMainConnectionID()
-        var bundles: [pid_t: String?] = [:]
+        var apps: [UInt64: String] = [:]
+        var bundles: [pid_t: String] = [:]
         for w in list {
             guard let pid = w[kCGWindowOwnerPID as String] as? Int32,
                 (w[kCGWindowLayer as String] as? Int) == 0,
@@ -184,33 +176,28 @@ struct SpaceSnapshot {
                 let width = b["Width"] as? Double, let height = b["Height"] as? Double,
                 width > 100, height > 100
             else { continue }
-            let bundle: String?
-            if let cached = bundles[pid] {
-                bundle = cached
-            } else {
-                bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
-                bundles[pid] = bundle
+            if bundles[pid] == nil {
+                bundles[pid] = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
             }
-            guard let name = bundle else { continue }
-            let role: PinnedRole? = Self.terminalBundles.contains(name) ? .terminal : nil
-            guard role != nil || Config.shared.specialBundles.contains(name) else { continue }
-            let arr = [NSNumber(value: id)] as CFArray
-            guard let raw = SLSCopySpacesForWindows(cid, 0x7, arr)?.takeRetainedValue() else {
-                continue
-            }
+            let bundle = bundles[pid] ?? ""
+            guard !bundle.isEmpty,
+                let raw = SLSCopySpacesForWindows(cid, 0x7, [NSNumber(value: id)] as CFArray)?
+                    .takeRetainedValue()
+            else { continue }
+            let p = Self.appPriority[bundle] ?? 0
             for s in (raw as NSArray).compactMap({ ($0 as? NSNumber)?.uint64Value })
-            where fullIds.contains(s) {
-                if let role {
-                    kinds[s] = .pinned
-                    if !(pinnedSpaces[role]?.contains(s) ?? false) {
-                        pinnedSpaces[role, default: []].append(s)
-                    }
-                } else if kinds[s] != .pinned {
-                    kinds[s] = .special
-                }
+            where full.contains(s) {
+                if p > map.priority[s] ?? 0 { map.priority[s] = p }
+                if p == 0 && apps[s] == nil { apps[s] = bundle }
             }
         }
-        return kinds
+
+        var seen = Set<String>()
+        for s in snap.spaces where map.priority[s.id] == 0 {
+            if let app = apps[s.id], !seen.insert(app).inserted { continue }
+            map.slots.append(s.id)
+        }
+        return map
     }
 
     func navigate(to target: UInt64) {
@@ -222,13 +209,13 @@ struct SpaceSnapshot {
             virtualSpace = snap.active
         }
         guard let from = snap.spaces.firstIndex(where: { $0.id == virtualSpace }),
-            let to = snap.spaces.firstIndex(where: { $0.id == target })
+            let to = snap.spaces.firstIndex(where: { $0.id == target }),
+            from != to
         else { return }
-        let delta = to - from
-        guard delta != 0 else { return }
         lastGestureTime = now
         virtualSpace = target
-        _ = focusRelative(right: delta > 0, count: abs(delta))
+        candidate = target
+        _ = focusRelative(right: to > from, count: abs(to - from))
     }
 
     func focusRelative(right: Bool, count: Int) -> Bool {
