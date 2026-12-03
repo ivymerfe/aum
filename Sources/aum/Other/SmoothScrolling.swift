@@ -5,7 +5,7 @@ import QuartzCore
 import os
 
 struct ScrollAnim {
-    static let frames = 30
+    static let frames = 32
     private static let x1 = 0.42
     private static let x2 = 0.58
 
@@ -73,6 +73,7 @@ private final class DisplayTicker: NSObject {
         super.init()
         let screen = NSScreen.main ?? NSScreen.screens.first
         link = screen?.displayLink(target: self, selector: #selector(tick(_:)))
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link?.add(to: .main, forMode: .common)
         link?.isPaused = true
     }

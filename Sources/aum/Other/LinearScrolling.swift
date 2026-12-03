@@ -22,7 +22,7 @@ final class LinearScrolling {
     func handleEvent(type: CGEventType, event: CGEvent) -> Bool {
         guard type == .scrollWheel && Config.shared.linearScrolling else { return false }
 
-        var out = [0.0,0.0]
+        var out = [0.0, 0.0]
         for i in 0..<2 {
             guard let sign = Self.sign(of: event, axis: i) else { continue }
             out[i] = -sign * Config.shared.scrollSpeed
@@ -30,7 +30,8 @@ final class LinearScrolling {
         apply(out, to: event)
         return false
     }
-        private static func sign(of event: CGEvent, axis i: Int) -> Double? {
+    
+    private static func sign(of event: CGEvent, axis i: Int) -> Double? {
         let (deltaField, _, fixedField) = deltaFields[i]
         let d = event.getIntegerValueField(deltaField)
         let f = event.getDoubleValueField(fixedField)
