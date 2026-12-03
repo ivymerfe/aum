@@ -3,9 +3,11 @@ import Carbon
 import MultitouchSupport
 import OSLog
 
-let log = Logger(subsystem: Bundle.main.bundleIdentifier!, category: "app")
+let IDENTIFIER = "me.yami.aum"
+
+let log = Logger(subsystem: IDENTIFIER, category: "app")
 let restartLog = Logger(
-  subsystem: Bundle.main.bundleIdentifier!,
+  subsystem: IDENTIFIER,
   category: "schedule"
 )
 
@@ -27,12 +29,13 @@ let restartLog = Logger(
   private var currentDeviceList: [MTDevice] = []
 
   private let touchCallback: MTFrameCallbackFunction = {
-    _, touches, nFingers, _, _ in
+    _, touches, nFingers, timestamp, _ in
 
     BetterDisplayRotation.shared.handleTouch(touches: touches, nFingers: nFingers)
     TouchRightClick.shared.handleTouch(touches: touches, nFingers: nFingers)
     TouchMiddleClick.shared.handleTouch(touches: touches, nFingers: nFingers)
-    TouchSwitcher.shared.updateFingers(Int(nFingers))
+    TouchSwitcher.shared.updateFingers(Int(nFingers), timestamp)
+    TouchNavigation.shared.updateFingers(Int(nFingers), timestamp)
     return
   }
 

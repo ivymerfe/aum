@@ -15,22 +15,16 @@ import os
 
   private var launchAtLoginItem: NSMenuItem!
   let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-  private var specialItem: NSMenuItem!
 
   private var linearScrollingItem: NSMenuItem!
   private var smoothScrollingItem: NSMenuItem!
 
-  private static let shouldDelayInit = terminateExistingInstance(force: false)
   private var timesHandledReopen = 0
 
   override init() {
     super.init()
 
-    if Self.shouldDelayInit {
-      DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: self.initSequence)
-    } else {
-      self.initSequence()
-    }
+    self.initSequence()
   }
   private func initSequence() {
     setupStatusItem()
@@ -116,12 +110,6 @@ import os
       title: "Switcher - Gestures", isOn: config.gestureSwitcher,
       action: #selector(toggleGestureSwitcher), target: self)
 
-    specialItem = menu.addStayOpenItem(
-      title: "Set as special",
-      action: #selector(toggleSpecial),
-      target: self
-    )
-
     menu.addSeparator()
 
     menu.addStayOpenItem(
@@ -138,31 +126,6 @@ import os
       action: #selector(toggleTouchRightClick), target: self)
 
     return menu
-  }
-
-  func menuWillOpen(_ menu: NSMenu) {
-    defer { specialItem.view?.needsDisplay = true }
-    guard let app = frontmostApp(), let id = app.bundleIdentifier else {
-      specialItem.title = "Set as special"
-      specialItem.isEnabled = false
-      return
-    }
-    let name = app.localizedName ?? id
-    let isSpecial = config.specialBundles.contains(id)
-    specialItem.title = isSpecial ? "Remove special: \(name)" : "Set as special: \(name)"
-    specialItem.isEnabled = true
-  }
-
-  @objc private func toggleSpecial() {
-    guard let app = frontmostApp(), let id = app.bundleIdentifier else { return }
-    let name = app.localizedName ?? id
-    if config.specialBundles.contains(id) {
-      config.specialBundles.remove(id)
-      specialItem.title = "Set as special: \(name)"
-    } else {
-      config.specialBundles.insert(id)
-      specialItem.title = "Remove special: \(name)"
-    }
   }
 
   @objc private func toggleAltKeys(_ sender: NSButton) {
@@ -283,23 +246,6 @@ import os
     }
     icon.size = CGSize(width: 25, height: 25)
     return icon
-  }
-}
-
-extension TrayMenu {
-  private static func terminateExistingInstance(force: Bool = true) -> Bool {
-    let runningApps = NSRunningApplication.runningApplications(
-      withBundleIdentifier: Bundle.main.bundleIdentifier!
-    ).filter {
-      $0.processIdentifier != ProcessInfo.processInfo.processIdentifier
-    }
-
-    for app in runningApps {
-      log.info("Terminating existing instance (PID: \(app.processIdentifier))")
-      if force { return app.forceTerminate() } else { return app.terminate() }
-    }
-
-    return runningApps.count > 0
   }
 }
 
