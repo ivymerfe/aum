@@ -15,7 +15,6 @@ import os
 
   private var launchAtLoginItem: NSMenuItem!
   let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-  private var specialItem: NSMenuItem!
 
   private var linearScrollingItem: NSMenuItem!
   private var smoothScrollingItem: NSMenuItem!
@@ -116,12 +115,6 @@ import os
       title: "Switcher - Gestures", isOn: config.gestureSwitcher,
       action: #selector(toggleGestureSwitcher), target: self)
 
-    specialItem = menu.addStayOpenItem(
-      title: "Set as special",
-      action: #selector(toggleSpecial),
-      target: self
-    )
-
     menu.addSeparator()
 
     menu.addStayOpenItem(
@@ -138,31 +131,6 @@ import os
       action: #selector(toggleTouchRightClick), target: self)
 
     return menu
-  }
-
-  func menuWillOpen(_ menu: NSMenu) {
-    defer { specialItem.view?.needsDisplay = true }
-    guard let app = frontmostApp(), let id = app.bundleIdentifier else {
-      specialItem.title = "Set as special"
-      specialItem.isEnabled = false
-      return
-    }
-    let name = app.localizedName ?? id
-    let isSpecial = config.specialBundles.contains(id)
-    specialItem.title = isSpecial ? "Remove special: \(name)" : "Set as special: \(name)"
-    specialItem.isEnabled = true
-  }
-
-  @objc private func toggleSpecial() {
-    guard let app = frontmostApp(), let id = app.bundleIdentifier else { return }
-    let name = app.localizedName ?? id
-    if config.specialBundles.contains(id) {
-      config.specialBundles.remove(id)
-      specialItem.title = "Set as special: \(name)"
-    } else {
-      config.specialBundles.insert(id)
-      specialItem.title = "Remove special: \(name)"
-    }
   }
 
   @objc private func toggleAltKeys(_ sender: NSButton) {

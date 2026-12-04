@@ -12,56 +12,6 @@ import CoreGraphics
     private var optionDirty = false
     private var optionTime: CFAbsoluteTime = 0
 
-    private(set) var session = false
-
-    private var frozen: [UInt64] = []
-    private var index = 0
-
-    func reset() {
-        session = false
-        frozen = []
-    }
-
-    private func press(backward: Bool) {
-        let switcher = SpaceSwitcher.shared
-        if !session {
-            guard let (snap, _) = switcher.context() else { return }
-            frozen = switcher.ordered(snap.spaces.map(\.id))
-            index = 0
-            session = true
-        }
-        let n = frozen.count
-        guard n > 1 else { return }
-        index = (index + (backward ? n - 1 : 1)) % n
-        switcher.navigate(to: frozen[index])
-    }
-
-    func watch(type: CGEventType, event: CGEvent) {
-        switch type {
-        case .flagsChanged:
-            if !event.flags.contains(.maskCommand) { SpaceSwitcher.shared.commit() }
-        case .keyDown, .keyUp:
-            if event.getIntegerValueField(.keyboardEventKeycode) != Self.tabKey {
-                SpaceSwitcher.shared.commit()
-            }
-        case .leftMouseDown, .rightMouseDown:
-            SpaceSwitcher.shared.commit()
-        case .scrollWheel:
-            if event.getIntegerValueField(.scrollWheelEventMomentumPhase) == 0 {
-                SpaceSwitcher.shared.commit()
-            }
-        default:
-            break
-        }
-    }
-
-    private func toggle() {
-        let switcher = SpaceSwitcher.shared
-        guard let (snap, _) = switcher.context() else { return }
-        guard let prev = switcher.ordered(snap.spaces.map(\.id)).dropFirst().first else { return }
-        switcher.go(to: prev)
-    }
-
     func observe(type: CGEventType, event: CGEvent) {
         switch type {
         case .keyDown, .keyUp, .leftMouseDown, .rightMouseDown:
@@ -89,7 +39,7 @@ import CoreGraphics
             else { return false }
             swallowed = true
             if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
-                press(backward: flags.contains(.maskShift))
+                SpaceSwitcher.shared.mruNext(backward: flags.contains(.maskShift))
             }
             return true
         case .keyUp:
@@ -118,7 +68,10 @@ import CoreGraphics
             }
         } else if optionDown {
             optionDown = false
-            if !optionDirty && !others && now - optionTime < Self.tapMax { toggle() }
+            if !optionDirty && !others && now - optionTime < Self.tapMax {
+                SpaceSwitcher.shared.mruNext()
+                SpaceSwitcher.shared.commit()
+            }
         }
     }
 }

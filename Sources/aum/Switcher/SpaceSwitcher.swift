@@ -14,40 +14,95 @@ func SLSCopyManagedDisplaySpaces(_ cid: Int32) -> Unmanaged<CFArray>?
 @_silgen_name("SLSCopySpacesForWindows")
 func SLSCopySpacesForWindows(_ cid: Int32, _ mask: Int32, _ wids: CFArray) -> Unmanaged<CFArray>?
 
+enum TouchGroup {
+    case left
+    case top
+    case right
+    case bottom
+    case nowhere
+}
+
+extension TouchGroup {
+    var opposite: TouchGroup {
+        switch self {
+        case .left: return .right
+        case .right: return .left
+        case .top: return .bottom
+        case .bottom: return .top
+        case .nowhere: return .nowhere
+        }
+    }
+}
+
+enum KeyGroup {
+    case w
+    case e
+    case d
+    case tab
+    case n1
+    case n2
+    case n3
+    case n4
+    case n5
+    case unknown
+}
+
+let DefaultTouchGroup: TouchGroup = .nowhere
+
+let DesktopKeyGroup: KeyGroup = .d
+let DesktopTouchGroup: TouchGroup = .nowhere
+
+let TouchGroups: [String: TouchGroup] = [
+    "com.brave.Browser": .left,
+    "com.apple.Safari": .left,
+    "com.apple.finder": .top,
+    "com.googlecode.iterm2": .bottom,
+    "net.kovidgoyal.kitty": .bottom,
+    "com.microsoft.VSCode": .right,
+]
+
+let KeyGroups: [String: KeyGroup] = [
+    "com.brave.Browser": .w,
+    "com.apple.Safari": .w,
+    "com.apple.finder": .n1,
+    "com.googlecode.iterm2": .tab,
+    "net.kovidgoyal.kitty": .tab,
+    "com.microsoft.VSCode": .e,
+]
+
 struct SpaceInfo {
     let id: UInt64
     let isFull: Bool
 }
 
-struct SpaceSnapshot {
-    let spaces: [SpaceInfo]
-    let active: UInt64
-}
-
-struct SpaceMap {
-    var priority: [UInt64: Int] = [:]
-    var slots: [UInt64] = []
+struct SpaceGroup {
+    let touch: TouchGroup
+    let key: KeyGroup
 }
 
 @MainActor final class SpaceSwitcher {
     static let shared = SpaceSwitcher()
 
-    private static let chainWindow: TimeInterval = 0.6
     private static let settleTime: TimeInterval = 1.5
+    private static let tabKey: Int64 = 48
 
-    private static let appPriority: [String: Int] = [
-        "com.brave.Browser": 4,
-        "com.apple.Safari": 4,
-        "com.apple.finder": 3,
-        "net.kovidgoyal.kitty": 2,
-        "com.microsoft.VSCode": 1,
-    ]
+    private enum Action: Equatable {
+        case touch(TouchGroup)
+        case key(KeyGroup)
+        case mru
+    }
+
+    private struct Session {
+        let action: Action
+        var index: Int
+        var current: UInt64
+    }
 
     var lastGestureTime: CFAbsoluteTime = 0
-    var virtualSpace: UInt64 = 0
-    private(set) var knownSpaces: Set<UInt64> = []
-    private var candidate: UInt64?
+    private var session: Session?
     private var mru: [UInt64] = []
+    private var order: [UInt64] = []
+    private var groups: [UInt64: SpaceGroup] = [:]
 
     func startTracking() {
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -61,84 +116,137 @@ struct SpaceMap {
     }
 
     private func spaceChanged() {
-        guard let snap = snapshot() else { return }
-        if CFAbsoluteTimeGetCurrent() - lastGestureTime < Self.settleTime { return }
-        candidate = snap.active
+        guard CFAbsoluteTimeGetCurrent() - lastGestureTime >= Self.settleTime else { return }
+        commit()
+        promote(SLSGetActiveSpace(CGSMainConnectionID()))
+    }
+
+    func touchNext(_ group: TouchGroup) {
+        guard group != .nowhere else { return }
+        if let s = session, case .touch(let g) = s.action, g == group.opposite {
+            if s.index > 0 {
+                select(s.index - 1)
+                return
+            }
+            commit()
+        }
+        step(.touch(group), backward: false)
+    }
+
+    func keyNext(_ group: KeyGroup, backward: Bool = false) {
+        guard group != .unknown else { return }
+        step(.key(group), backward: backward)
+    }
+
+    func mruNext(backward: Bool = false) {
+        step(.mru, backward: backward)
+    }
+
+    func commit() {
+        guard let s = session else { return }
+        session = nil
+        promote(s.current)
     }
 
     func track(type: CGEventType, event: CGEvent) {
-        if MruSwitcher.shared.session {
-            MruSwitcher.shared.watch(type: type, event: event)
-            return
-        }
+        guard let action = session?.action else { return }
         let flags = event.flags
-        switch type {
-        case .keyDown, .keyUp:
-            let code = event.getIntegerValueField(.keyboardEventKeycode)
+        let code = event.getIntegerValueField(.keyboardEventKeycode)
+        switch (type, action) {
+        case (.keyDown, .mru), (.keyUp, .mru):
+            if code != Self.tabKey { commit() }
+        case (.keyDown, .key), (.keyUp, .key):
             if !(flags.contains(.maskAlternate) && GroupSwitcher.keys.contains(code)) { commit() }
-        case .flagsChanged:
+        case (.flagsChanged, .mru):
+            if !flags.contains(.maskCommand) { commit() }
+        case (.flagsChanged, .key):
             if !flags.contains(.maskAlternate)
                 || !flags.intersection([.maskCommand, .maskControl]).isEmpty
             {
                 commit()
             }
-        case .leftMouseDown, .rightMouseDown, .scrollWheel:
+        case (.scrollWheel, _):
+            let momentum = event.getIntegerValueField(.scrollWheelEventMomentumPhase)
+            let phase = event.getIntegerValueField(.scrollWheelEventScrollPhase)
+            if momentum == 0 && (phase == 0 || phase == 1 || phase == 2) { commit() }
+        case (.keyDown, _), (.keyUp, _), (.flagsChanged, _), (.leftMouseDown, _),
+            (.rightMouseDown, _):
             commit()
         default:
             break
         }
     }
 
-    func commit() {
-        GroupSwitcher.shared.reset()
-        MruSwitcher.shared.reset()
-        guard let id = candidate else { return }
-        candidate = nil
-        promote(id)
+    private func list(for action: Action) -> [UInt64] {
+        mru.filter { matches($0, action) }
+    }
+
+    private func select(_ index: Int) {
+        guard let s = session else { return }
+        let list = list(for: s.action)
+        guard list.indices.contains(index) else { return }
+        session?.index = index
+        navigate(to: list[index])
+    }
+
+    private func step(_ action: Action, backward: Bool) {
+        if session?.action != action {
+            commit()
+            guard begin(action) else { return }
+        }
+        guard let s = session else { return }
+        let n = list(for: action).count
+        guard n > 0 else { return }
+        let next =
+            backward
+            ? (s.index < 0 ? n - 1 : (s.index - 1 + n) % n)
+            : (s.index + 1) % n
+        select(next)
+    }
+
+    private func begin(_ action: Action) -> Bool {
+        guard let active = scan() else { return false }
+        let settling = CFAbsoluteTimeGetCurrent() - lastGestureTime < Self.settleTime
+        let current = settling ? mru[0] : active
+        promote(current)
+        let index = list(for: action).first == current ? 0 : -1
+        session = Session(action: action, index: index, current: current)
+        return true
+    }
+
+    private func navigate(to target: UInt64) {
+        guard let current = session?.current,
+            let from = order.firstIndex(of: current),
+            let to = order.firstIndex(of: target),
+            from != to
+        else { return }
+        session?.current = target
+        lastGestureTime = CFAbsoluteTimeGetCurrent()
+        _ = SpaceUtility.focusRelative(right: to > from, count: abs(to - from))
+    }
+
+    private func matches(_ id: UInt64, _ action: Action) -> Bool {
+        switch action {
+        case .mru: return true
+        case .touch(let t): return groups[id]?.touch == t
+        case .key(let k): return groups[id]?.key == k
+        }
     }
 
     private func promote(_ id: UInt64) {
-        mru.removeAll { $0 == id || !knownSpaces.contains($0) }
+        mru.removeAll { $0 == id }
         mru.insert(id, at: 0)
     }
 
-    func ordered(_ ids: [UInt64]) -> [UInt64] {
-        mru.filter { ids.contains($0) } + ids.filter { !mru.contains($0) }
-    }
-
-    func context() -> (snap: SpaceSnapshot, cur: UInt64)? {
-        guard let snap = snapshot() else { return nil }
-        commit()
-        let cur = currentSpace(snap)
-        guard snap.spaces.contains(where: { $0.id == cur }) else { return nil }
-        promote(cur)
-        virtualSpace = cur
-        return (snap, cur)
-    }
-
-    func go(to target: UInt64) {
-        navigate(to: target)
-        commit()
-    }
-
-    private func currentSpace(_ snap: SpaceSnapshot) -> UInt64 {
-        if CFAbsoluteTimeGetCurrent() - lastGestureTime < Self.settleTime,
-            snap.spaces.contains(where: { $0.id == virtualSpace })
-        {
-            return virtualSpace
-        }
-        return snap.active
-    }
-
-    func snapshot() -> SpaceSnapshot? {
+    private func scan() -> UInt64? {
         let cid = CGSMainConnectionID()
-        guard cid != 0 else { return nil }
+        guard cid != 0,
+            let displays = SLSCopyManagedDisplaySpaces(cid)?.takeRetainedValue()
+                as? [[String: Any]]
+        else { return nil }
         let active = SLSGetActiveSpace(cid)
-        guard let unmanaged = SLSCopyManagedDisplaySpaces(cid) else { return nil }
-        guard let displays = unmanaged.takeRetainedValue() as? [[String: Any]] else { return nil }
 
-        var all = Set<UInt64>()
-        var result: [SpaceInfo]?
+        var found: [SpaceInfo]?
         for display in displays {
             guard let spaces = display["Spaces"] as? [[String: Any]] else { continue }
             let infos = spaces.compactMap { s -> SpaceInfo? in
@@ -146,27 +254,34 @@ struct SpaceMap {
                 let type = (s["type"] as? NSNumber)?.intValue ?? 0
                 return SpaceInfo(id: id, isFull: type != 0)
             }
-            infos.forEach { all.insert($0.id) }
-            if infos.contains(where: { $0.id == active }) { result = infos }
+            if infos.contains(where: { $0.id == active }) {
+                found = infos
+                break
+            }
         }
-        knownSpaces = all
-        guard let spaces = result else { return nil }
-        return SpaceSnapshot(spaces: spaces, active: active)
+        guard let infos = found else { return nil }
+
+        order = infos.map(\.id)
+        mru = mru.filter { order.contains($0) }
+        mru += order.filter { !mru.contains($0) }
+        identify(infos.filter { groups[$0.id] == nil })
+        return active
     }
 
-    func classify(_ snap: SpaceSnapshot) -> SpaceMap {
-        var map = SpaceMap()
+    private func identify(_ infos: [SpaceInfo]) {
         var full = Set<UInt64>()
-        for s in snap.spaces {
-            map.priority[s.id] = s.isFull ? 0 : -1
-            if s.isFull { full.insert(s.id) }
+        for s in infos {
+            if s.isFull {
+                full.insert(s.id)
+            } else {
+                groups[s.id] = SpaceGroup(touch: DesktopTouchGroup, key: DesktopKeyGroup)
+            }
         }
         guard !full.isEmpty,
             let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]
-        else { return map }
+        else { return }
 
         let cid = CGSMainConnectionID()
-        var apps: [UInt64: String] = [:]
         var bundles: [pid_t: String] = [:]
         for w in list {
             guard let pid = w[kCGWindowOwnerPID as String] as? Int32,
@@ -176,168 +291,24 @@ struct SpaceMap {
                 let width = b["Width"] as? Double, let height = b["Height"] as? Double,
                 width > 100, height > 100
             else { continue }
-            if bundles[pid] == nil {
-                bundles[pid] = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
+            let bundle: String
+            if let cached = bundles[pid] {
+                bundle = cached
+            } else {
+                bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
+                bundles[pid] = bundle
             }
-            let bundle = bundles[pid] ?? ""
             guard !bundle.isEmpty,
                 let raw = SLSCopySpacesForWindows(cid, 0x7, [NSNumber(value: id)] as CFArray)?
                     .takeRetainedValue()
             else { continue }
-            let p = Self.appPriority[bundle] ?? 0
+            let group = SpaceGroup(
+                touch: TouchGroups[bundle] ?? DefaultTouchGroup,
+                key: KeyGroups[bundle] ?? .unknown)
             for s in (raw as NSArray).compactMap({ ($0 as? NSNumber)?.uint64Value })
-            where full.contains(s) {
-                if p > map.priority[s] ?? 0 { map.priority[s] = p }
-                if p == 0 && apps[s] == nil { apps[s] = bundle }
+            where full.contains(s) && groups[s] == nil {
+                groups[s] = group
             }
         }
-
-        var seen = Set<String>()
-        for s in snap.spaces where map.priority[s.id] == 0 {
-            if let app = apps[s.id], !seen.insert(app).inserted { continue }
-            map.slots.append(s.id)
-        }
-        return map
     }
-
-    func navigate(to target: UInt64) {
-        guard let snap = snapshot() else { return }
-        let now = CFAbsoluteTimeGetCurrent()
-        if now - lastGestureTime > Self.chainWindow
-            || !snap.spaces.contains(where: { $0.id == virtualSpace })
-        {
-            virtualSpace = snap.active
-        }
-        guard let from = snap.spaces.firstIndex(where: { $0.id == virtualSpace }),
-            let to = snap.spaces.firstIndex(where: { $0.id == target }),
-            from != to
-        else { return }
-        lastGestureTime = now
-        virtualSpace = target
-        candidate = target
-        _ = focusRelative(right: to > from, count: abs(to - from))
-    }
-
-    func focusRelative(right: Bool, count: Int) -> Bool {
-        for _ in 1...count {
-            let b = postSwipe(phase: .began, right: right)
-            let c = postSwipe(phase: .changed, right: right)
-            let e = postSwipe(phase: .ended, right: right)
-            if !b || !c || !e {
-                return false
-            }
-        }
-        return true
-    }
-
-    func postSwipe(phase: CGSGesturePhase, right: Bool) -> Bool {
-        let sign: Double = right ? -1.0 : 1.0
-
-        guard let ev = CGEvent(source: nil) else { return false }
-
-        ev.setIntegerValueField(kCGSEventTypeField, value: Int64(kCGSEventDockControl.rawValue))
-        ev.setIntegerValueField(kCGEventGestureHIDType, value: kIOHIDEventTypeDockSwipe)
-        ev.setIntegerValueField(kCGEventGesturePhase, value: phase.rawValue)
-        ev.setIntegerValueField(kCGEventGestureSwipeMotion, value: kCGGestureMotionHorizontal)
-
-        ev.setDoubleValueField(kCGEventGestureSwipeProgress, value: sign * 0.000016)
-        ev.setIntegerValueField(kCGEventGesturePhaseAlias, value: phase.rawValue)
-        ev.setDoubleValueField(kCGEventGestureZoomDeltaY, value: 3.0)
-        ev.setDoubleValueField(
-            kCGEventSourceUnixProcessIDAlias, value: Double(mach_absolute_time()))
-        ev.setDoubleValueField(kCGEventGestureSwipePositionX, value: 0.1)
-
-        if phase == .ended {
-            ev.setDoubleValueField(kCGEventGestureSwipeVelocityX, value: sign * 9999.0)
-        }
-
-        guard let augmented = augmentDockSwipe(ev) else { return false }
-
-        guard let companion = CGEvent(source: nil) else { return false }
-        companion.setIntegerValueField(kCGSEventTypeField, value: Int64(kCGSEventGesture.rawValue))
-
-        markSynthetic(augmented)
-        markSynthetic(companion)
-
-        augmented.post(tap: .cgSessionEventTap)
-        companion.post(tap: .cgSessionEventTap)
-
-        return true
-    }
-}
-
-extension Data {
-    fileprivate mutating func put<T: FixedWidthInteger>(_ v: T) {
-        var x = v.littleEndian
-        Swift.withUnsafeBytes(of: &x) { append(contentsOf: $0) }
-    }
-}
-
-private func fixed1616(_ v: Double) -> Int32 {
-    let f = Int32(v * 65536.0)
-    if f == 0 && v != 0 { return v > 0 ? 1 : -1 }
-    return f
-}
-
-private func iohidPayload(_ event: CGEvent) -> Data {
-    let phase = event.getIntegerValueField(CGEventField(rawValue: 132)!)
-    let motion = event.getIntegerValueField(CGEventField(rawValue: 123)!)
-    let progress = event.getDoubleValueField(CGEventField(rawValue: 124)!)
-    let posX = event.getDoubleValueField(CGEventField(rawValue: 125)!)
-    let posY = event.getDoubleValueField(CGEventField(rawValue: 126)!)
-    let velX = event.getDoubleValueField(CGEventField(rawValue: 129)!)
-    let velY = event.getDoubleValueField(CGEventField(rawValue: 130)!)
-    let mask = event.getIntegerValueField(CGEventField(rawValue: 115)!)
-
-    let includeVelocity = velX != 0 || velY != 0 || phase == 4
-
-    var d = Data()
-    var ts = event.timestamp
-    if ts == 0 { ts = mach_absolute_time() }
-    d.put(UInt64(ts))
-    d.put(UInt64(0))
-    d.put(UInt32(0))
-    d.put(UInt32(0))
-    d.put(UInt32(includeVelocity ? 2 : 1))
-
-    d.put(UInt32(40))
-    d.put(UInt32(23))
-    d.put(UInt32(truncatingIfNeeded: (phase & 0xFF) << 24))
-    d.put(UInt8(0))
-    d.append(contentsOf: [0, 0, 0] as [UInt8])
-    d.put(fixed1616(posX))
-    d.put(fixed1616(posY))
-    d.put(Int32(0))
-    d.put(UInt32(truncatingIfNeeded: mask))
-    d.put(UInt16(truncatingIfNeeded: motion))
-    d.put(UInt16(3))
-    d.put(fixed1616(progress))
-
-    if includeVelocity {
-        d.put(UInt32(28))
-        d.put(UInt32(9))
-        d.put(UInt32(0))
-        d.put(UInt8(1))
-        d.append(contentsOf: [0, 0, 0] as [UInt8])
-        d.put(fixed1616(velX))
-        d.put(fixed1616(velY))
-        d.put(Int32(0))
-    }
-    return d
-}
-
-private func augmentDockSwipe(_ event: CGEvent) -> CGEvent? {
-    guard let cfData = event.data else { return nil }
-    var bytes = [UInt8](cfData as Data)
-    guard bytes.count >= 4, bytes[0] == 0, bytes[1] == 0, bytes[2] == 0, bytes[3] == 2 else {
-        return nil
-    }
-    let payload = iohidPayload(event)
-    let len = payload.count
-    bytes.append(UInt8((len >> 8) & 0xFF))
-    bytes.append(UInt8(len & 0xFF))
-    bytes.append(UInt8((4205 >> 8) & 0xFF))
-    bytes.append(UInt8(4205 & 0xFF))
-    bytes.append(contentsOf: payload)
-    return CGEvent(withDataAllocator: nil, data: Data(bytes) as CFData)
 }

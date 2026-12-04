@@ -7,7 +7,7 @@ import Foundation
 
     private static let gestureDelta: CGFloat = 0.08
     private static let deadZone = 0.08
-    private static let invert = false
+    private static let invert = true
 
     private var tracking = false
     private var gestureFired = false
@@ -32,7 +32,7 @@ import Foundation
     private func fireHorizontalDock(_ progress: Double) {
         guard !gestureFired, abs(progress) >= Self.deadZone else { return }
         gestureFired = true
-        jump(progress > 0 ? [0, 1] : [4])
+        SpaceSwitcher.shared.touchNext(progress > 0 ? .right : .left)
     }
 
     func handleEvent(type: CGEventType, event: CGEvent) -> Bool {
@@ -49,8 +49,6 @@ import Foundation
             switch event.getIntegerValueField(kCGEventGesturePhase) {
             case 1:
                 dockTracking = maxFingers == 3 && motion != kGestureMotionVertical
-                if dockTracking && !gestureFired {
-                }
                 return dockTracking
 
             case 2:
@@ -113,18 +111,8 @@ import Foundation
         if abs(dy) >= Self.gestureDelta && abs(dy) > abs(dx) * 1.25 {
             gestureFired = true
             let up = (dy > 0) != Self.invert
-            jump(up ? [2] : [3])
+            SpaceSwitcher.shared.touchNext(up ? .top : .bottom)
         }
         return dockTracking
-    }
-
-    private func jump(_ priorities: Set<Int>) {
-        let switcher = SpaceSwitcher.shared
-        guard let (snap, cur) = switcher.context() else { return }
-        let map = switcher.classify(snap)
-        let list = switcher.ordered(
-            snap.spaces.map(\.id).filter { priorities.contains(map.priority[$0] ?? -1) })
-        guard let target = list.first == cur ? list.dropFirst().first : list.first else { return }
-        switcher.go(to: target)
     }
 }
