@@ -19,6 +19,7 @@ enum TouchGroup {
     case top
     case right
     case bottom
+    case desktop
     case nowhere
 }
 
@@ -29,13 +30,13 @@ extension TouchGroup {
         case .right: return .left
         case .top: return .bottom
         case .bottom: return .top
-        case .nowhere: return .nowhere
+        case .desktop, .nowhere: return .nowhere
         }
     }
 }
 
 let DefaultTouchGroup: TouchGroup = .right
-let DesktopTouchGroup: TouchGroup = .nowhere
+let DesktopTouchGroup: TouchGroup = .desktop
 
 let TouchGroups: [String: TouchGroup] = [
     "com.brave.Browser": .left,
@@ -44,8 +45,6 @@ let TouchGroups: [String: TouchGroup] = [
     "com.googlecode.iterm2": .bottom,
     "net.kovidgoyal.kitty": .bottom,
 ]
-
-let DesktopKeyGroup: KeyGroup = .d
 
 enum KeyGroup {
     case tab
@@ -65,12 +64,14 @@ enum KeyGroup {
 let KeysPinned: [String: KeyGroup] = [
     "com.brave.Browser": .w,
     "com.apple.Safari": .w,
-    "com.apple.finder": .n1,
-    "com.googlecode.iterm2": .tab,
-    "net.kovidgoyal.kitty": .tab,
+    "com.apple.finder": .d,
+    "com.googlecode.iterm2": .q,
+    "net.kovidgoyal.kitty": .q,
 ]
 
-let KeysFree: [KeyGroup] = [.e, .r, .f, .n2, .n3, .q, .n4]
+let DesktopKeyGroup: KeyGroup = .tab
+
+let KeysFree: [KeyGroup] = [.e, .n1, .n2, .n3, .r, .f, .n4]
 
 struct SpaceInfo {
     let id: UInt64

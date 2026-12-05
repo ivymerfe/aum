@@ -19,17 +19,12 @@ import os
   private var linearScrollingItem: NSMenuItem!
   private var smoothScrollingItem: NSMenuItem!
 
-  private static let shouldDelayInit = terminateExistingInstance(force: false)
   private var timesHandledReopen = 0
 
   override init() {
     super.init()
 
-    if Self.shouldDelayInit {
-      DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: self.initSequence)
-    } else {
-      self.initSequence()
-    }
+    self.initSequence()
   }
   private func initSequence() {
     setupStatusItem()
@@ -251,23 +246,6 @@ import os
     }
     icon.size = CGSize(width: 25, height: 25)
     return icon
-  }
-}
-
-extension TrayMenu {
-  private static func terminateExistingInstance(force: Bool = true) -> Bool {
-    let runningApps = NSRunningApplication.runningApplications(
-      withBundleIdentifier: Bundle.main.bundleIdentifier!
-    ).filter {
-      $0.processIdentifier != ProcessInfo.processInfo.processIdentifier
-    }
-
-    for app in runningApps {
-      log.info("Terminating existing instance (PID: \(app.processIdentifier))")
-      if force { return app.forceTerminate() } else { return app.terminate() }
-    }
-
-    return runningApps.count > 0
   }
 }
 
