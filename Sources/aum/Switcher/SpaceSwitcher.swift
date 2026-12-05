@@ -34,22 +34,7 @@ extension TouchGroup {
     }
 }
 
-enum KeyGroup {
-    case w
-    case e
-    case d
-    case tab
-    case n1
-    case n2
-    case n3
-    case n4
-    case n5
-    case unknown
-}
-
-let DefaultTouchGroup: TouchGroup = .nowhere
-
-let DesktopKeyGroup: KeyGroup = .d
+let DefaultTouchGroup: TouchGroup = .right
 let DesktopTouchGroup: TouchGroup = .nowhere
 
 let TouchGroups: [String: TouchGroup] = [
@@ -58,17 +43,34 @@ let TouchGroups: [String: TouchGroup] = [
     "com.apple.finder": .top,
     "com.googlecode.iterm2": .bottom,
     "net.kovidgoyal.kitty": .bottom,
-    "com.microsoft.VSCode": .right,
 ]
 
-let KeyGroups: [String: KeyGroup] = [
+let DesktopKeyGroup: KeyGroup = .d
+
+enum KeyGroup {
+    case tab
+    case n1
+    case w
+    case d
+    case e
+    case r
+    case f
+    case n2
+    case n3
+    case q
+    case n4
+    case unknown
+}
+
+let KeysPinned: [String: KeyGroup] = [
     "com.brave.Browser": .w,
     "com.apple.Safari": .w,
     "com.apple.finder": .n1,
     "com.googlecode.iterm2": .tab,
     "net.kovidgoyal.kitty": .tab,
-    "com.microsoft.VSCode": .e,
 ]
+
+let KeysFree: [KeyGroup] = [.e, .r, .f, .n2, .n3, .q, .n4]
 
 struct SpaceInfo {
     let id: UInt64
@@ -103,6 +105,7 @@ struct SpaceGroup {
     private var mru: [UInt64] = []
     private var order: [UInt64] = []
     private var groups: [UInt64: SpaceGroup] = [:]
+    private var apps: [UInt64: String] = [:]
 
     func startTracking() {
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -264,20 +267,34 @@ struct SpaceGroup {
         order = infos.map(\.id)
         mru = mru.filter { order.contains($0) }
         mru += order.filter { !mru.contains($0) }
-        identify(infos.filter { groups[$0.id] == nil })
+
+        let full = Set(infos.filter(\.isFull).map(\.id))
+        apps = apps.filter { full.contains($0.key) }
+        resolve(full.filter { apps[$0] == nil })
+
+        var result: [UInt64: SpaceGroup] = [:]
+        var free = 0
+        for s in infos {
+            guard s.isFull else {
+                result[s.id] = SpaceGroup(touch: DesktopTouchGroup, key: DesktopKeyGroup)
+                continue
+            }
+            let bundle = apps[s.id] ?? ""
+            let touch = TouchGroups[bundle] ?? DefaultTouchGroup
+            if let key = KeysPinned[bundle] {
+                result[s.id] = SpaceGroup(touch: touch, key: key)
+            } else {
+                let key = KeysFree[min(free / 2, KeysFree.count - 1)]
+                result[s.id] = SpaceGroup(touch: touch, key: key)
+                free += 1
+            }
+        }
+        groups = result
         return active
     }
 
-    private func identify(_ infos: [SpaceInfo]) {
-        var full = Set<UInt64>()
-        for s in infos {
-            if s.isFull {
-                full.insert(s.id)
-            } else {
-                groups[s.id] = SpaceGroup(touch: DesktopTouchGroup, key: DesktopKeyGroup)
-            }
-        }
-        guard !full.isEmpty,
+    private func resolve(_ ids: Set<UInt64>) {
+        guard !ids.isEmpty,
             let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]
         else { return }
 
@@ -302,12 +319,9 @@ struct SpaceGroup {
                 let raw = SLSCopySpacesForWindows(cid, 0x7, [NSNumber(value: id)] as CFArray)?
                     .takeRetainedValue()
             else { continue }
-            let group = SpaceGroup(
-                touch: TouchGroups[bundle] ?? DefaultTouchGroup,
-                key: KeyGroups[bundle] ?? .unknown)
             for s in (raw as NSArray).compactMap({ ($0 as? NSNumber)?.uint64Value })
-            where full.contains(s) && groups[s] == nil {
-                groups[s] = group
+            where ids.contains(s) && apps[s] == nil {
+                apps[s] = bundle
             }
         }
     }

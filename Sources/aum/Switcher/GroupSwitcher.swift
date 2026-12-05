@@ -4,8 +4,7 @@ import CoreGraphics
     static let shared = GroupSwitcher()
 
     private static let targets: [Int64: KeyGroup] = [
-        13: .w, 14: .e, 2: .d, 48: .tab,
-        18: .n1, 19: .n2, 20: .n3, 21: .n4, 23: .n5,
+        48: .tab, 18: .n1, 13: .w, 2: .d, 14: .e, 15: .r, 3: .f, 19: .n2, 20: .n3, 12: .q, 21: .n4,
     ]
     static let keys = Set(targets.keys)
 
