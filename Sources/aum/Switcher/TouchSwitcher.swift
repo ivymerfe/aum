@@ -17,29 +17,14 @@ import Foundation
     private var dockTracking = false
     private var maxFingers = 0
 
-    private static let tapMax: Double = 0.25
-    private var tapStart = 0.0
-    private var tapEnd = 0.0
-    private var tapMoved = false
-
     func updateFingers(_ n: Int, _ time: Double) {
         if n == 0 {
-            let end = tapEnd != 0 ? tapEnd : time
-            let tap =
-                Config.shared.gestureSwitcher && maxFingers == 4 && !tapMoved && tapStart != 0
-                && end - tapStart < Self.tapMax
-            tapStart = 0
-            tapEnd = 0
-            tapMoved = false
             if !dockTracking {
                 maxFingers = 0
                 tracking = false
                 gestureFired = false
             }
-            if tap { Task { @MainActor in SpaceSwitcher.shared.touchNext(.desktop) } }
         } else {
-            if tapStart == 0 { tapStart = time }
-            if maxFingers == 4 && n < 4 && tapEnd == 0 { tapEnd = time }
             maxFingers = max(maxFingers, n)
         }
     }
@@ -60,7 +45,6 @@ import Foundation
             let phase = event.getIntegerValueField(kCGEventGesturePhase)
             let motion = event.getIntegerValueField(kCGEventGestureSwipeMotion)
             let progress = event.getDoubleValueField(kCGEventGestureSwipeProgress)
-            if maxFingers >= 4 && phase == 2 && abs(progress) > 0.02 { tapMoved = true }
 
             switch phase {
             case 1:

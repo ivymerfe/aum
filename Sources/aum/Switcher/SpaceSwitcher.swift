@@ -19,7 +19,6 @@ enum TouchGroup {
     case top
     case right
     case bottom
-    case desktop
     case nowhere
 }
 
@@ -30,13 +29,13 @@ extension TouchGroup {
         case .right: return .left
         case .top: return .bottom
         case .bottom: return .top
-        case .desktop, .nowhere: return .nowhere
+        case .nowhere: return .nowhere
         }
     }
 }
 
 let DefaultTouchGroup: TouchGroup = .right
-let DesktopTouchGroup: TouchGroup = .desktop
+let DesktopTouchGroup: TouchGroup = .right
 
 let TouchGroups: [String: TouchGroup] = [
     "com.brave.Browser": .left,
