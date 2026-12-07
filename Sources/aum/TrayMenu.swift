@@ -10,8 +10,6 @@ import os
     Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?.?.?"
 
   private var infoItem: NSMenuItem!
-  private var accessibilityPermissionStatusItem: NSMenuItem!
-  private var accessibilityPermissionActionItem: NSMenuItem!
 
   private var launchAtLoginItem: NSMenuItem!
   let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -28,13 +26,6 @@ import os
   }
   private func initSequence() {
     setupStatusItem()
-    app.accessibilityMonitor.addListener(onChange: updateAccessibilityPermissionStatus)
-  }
-
-  private func updateAccessibilityPermissionStatus(_ hasAccessibilityPermission: Bool) {
-    statusItem.button?.appearsDisabled = !hasAccessibilityPermission
-    accessibilityPermissionStatusItem.isHidden = hasAccessibilityPermission
-    accessibilityPermissionActionItem.isHidden = hasAccessibilityPermission
   }
 
   private func frontmostApp() -> NSRunningApplication? {
@@ -51,7 +42,6 @@ import os
 
     infoItem = menu.addItem(withTitle: "Aum v\(Self.version)")
 
-    createMenuAccessibilityPermissionItems(menu)
     menu.addSeparator()
 
     launchAtLoginItem = menu.addItem(
@@ -217,16 +207,6 @@ import os
 
   @objc private func restartNow() {
     app.restartListeners()
-  }
-
-  private func createMenuAccessibilityPermissionItems(_ menu: NSMenu) {
-    accessibilityPermissionStatusItem = menu.addItem(
-      withTitle: "Missing Accessibility permission")
-    accessibilityPermissionActionItem = menu.addItem(
-      withTitle: "Open Privacy Preferences", action: #selector(openAccessibilitySettings),
-      target: self,
-      keyEquivalent: ",")
-    menu.addSeparator()
   }
 
   private func getAppName() -> String {

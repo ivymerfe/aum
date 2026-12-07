@@ -24,8 +24,6 @@ let restartLog = Logger(
   private var restartTimer: Timer?
   private(set) var isUserSessionActive = true
 
-  let accessibilityMonitor: AccessibilityMonitor = AccessibilityMonitor()
-
   private var currentDeviceList: [MTDevice] = []
 
   private let touchCallback: MTFrameCallbackFunction = {
@@ -62,30 +60,13 @@ let restartLog = Logger(
     multitouchManager.setupMultitouchListener()
     setupDisplayReconfigurationCallback()
 
-    let c = Config.shared
-    ScrollConfig.shared.update {
-      $0.smooth = c.smoothScrolling
-      $0.linear = c.linearScrolling
-      $0.speed = c.scrollSpeed
-    }
-    c.$smoothScrolling.onSet { v in ScrollConfig.shared.update { $0.smooth = v } }
-    c.$linearScrolling.onSet { v in ScrollConfig.shared.update { $0.linear = v } }
-    c.$scrollSpeed.onSet { v in ScrollConfig.shared.update { $0.speed = v } }
-
     let trayMenu = TrayMenu()
 
-    accessibilityMonitor.addListener { becameTrusted in
-      if becameTrusted {
-        _ = CGEventListener.shared.start()
-        LayoutSwitcher.shared.reload()
-      } else {
-        trayMenu.statusItem.isVisible = true
-        CGEventListener.shared.stop()
-      }
+    if !CGEventListener.shared.start() {
+      log.error("Event tap failed: grant Accessibility permission and restart listeners")
     }
+    LayoutSwitcher.shared.reload()
     checkForConflicts()
-
-    accessibilityMonitor.start()
 
     let app = NSApplication.shared
     app.delegate = trayMenu
@@ -206,9 +187,7 @@ let restartLog = Logger(
   }
 
   private func checkForConflicts() {
-    accessibilityMonitor.addListener { becameTrusted in
-      guard becameTrusted else { return }
-
+    Task { @MainActor in
       let threeFingerDragConflict = SystemPermissions.getIsSystemThreeFingerDragEnabled()
       let threeFingerTapConflict =
         SystemPermissions.getIsSystemThreeFingerTapEnabled() && Self.config.tapToClick
