@@ -67,20 +67,28 @@ struct ScrollAnim {
 private final class DisplayTicker: NSObject {
     private var link: CADisplayLink?
     private let handler: (CADisplayLink) -> Void
+    private let thread: Thread
 
-    init(handler: @escaping (CADisplayLink) -> Void) {
+    init(thread: Thread, handler: @escaping (CADisplayLink) -> Void) {
+        self.thread = thread
         self.handler = handler
         super.init()
         let screen = NSScreen.main ?? NSScreen.screens.first
         link = screen?.displayLink(target: self, selector: #selector(tick(_:)))
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: 120, maximum: 120, preferred: 120)
-        link?.add(to: .main, forMode: .common)
         link?.isPaused = true
+        perform(#selector(attach), on: thread, with: nil, waitUntilDone: true)
     }
 
+    @objc private func attach() { link?.add(to: .current, forMode: .common) }
     @objc private func tick(_ l: CADisplayLink) { handler(l) }
+    @objc private func apply(_ r: NSNumber) { link?.isPaused = !r.boolValue }
 
-    func setRunning(_ r: Bool) { link?.isPaused = !r }
+    func setRunning(_ r: Bool) {
+        perform(#selector(apply(_:)), on: thread, with: NSNumber(value: r), waitUntilDone: false)
+    }
+
+    func invalidate() { link?.invalidate() }
 }
 
 final class SmoothScrolling: @unchecked Sendable {
@@ -100,13 +108,7 @@ final class SmoothScrolling: @unchecked Sendable {
 
     private init() {}
 
-    func handleEvent(type: CGEventType, event: CGEvent) -> Bool {
-        guard type == .scrollWheel else { return false }
-
-        let (enabled, speed) =
-            MainActor.assumeIsolated({
-                (Config.shared.smoothScrolling, Config.shared.scrollSpeed)
-            })
+    func handle(_ event: CGEvent, enabled: Bool, speed: Double) -> Bool {
         guard enabled else { return false }
 
         lock.lock()
@@ -190,10 +192,21 @@ final class SmoothScrolling: @unchecked Sendable {
         running = true
         DispatchQueue.main.async { [self] in
             if ticker == nil {
-                ticker = DisplayTicker { [unowned self] _ in step() }
+                ticker = DisplayTicker(thread: ScrollTap.shared.thread!) { [unowned self] _ in
+                    step()
+                }
             }
             ticker?.setRunning(true)
         }
+    }
+
+    func shutdown() {
+        lock.lock()
+        cancel()
+        running = false
+        lock.unlock()
+        ticker?.invalidate()
+        ticker = nil
     }
 
     private func step() {

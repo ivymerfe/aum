@@ -62,6 +62,16 @@ let restartLog = Logger(
     multitouchManager.setupMultitouchListener()
     setupDisplayReconfigurationCallback()
 
+    let c = Config.shared
+    ScrollConfig.shared.update {
+      $0.smooth = c.smoothScrolling
+      $0.linear = c.linearScrolling
+      $0.speed = c.scrollSpeed
+    }
+    c.$smoothScrolling.onSet { v in ScrollConfig.shared.update { $0.smooth = v } }
+    c.$linearScrolling.onSet { v in ScrollConfig.shared.update { $0.linear = v } }
+    c.$scrollSpeed.onSet { v in ScrollConfig.shared.update { $0.speed = v } }
+
     let trayMenu = TrayMenu()
 
     accessibilityMonitor.addListener { becameTrusted in
@@ -76,6 +86,7 @@ let restartLog = Logger(
     checkForConflicts()
 
     accessibilityMonitor.start()
+
     let app = NSApplication.shared
     app.delegate = trayMenu
     app.run()
