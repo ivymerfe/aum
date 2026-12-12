@@ -109,7 +109,6 @@ func markSynthetic(_ event: CGEvent) {
     }
 
     stop()
-    _ = ScrollTap.shared.start()
 
     guard
       let tap = CGEvent.tapCreate(
@@ -118,6 +117,7 @@ func markSynthetic(_ event: CGEvent) {
         options: .defaultTap,
         eventsOfInterest: .from(
           .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp,
+          .scrollWheel,
           .flagsChanged, .keyDown, .keyUp, kCGSEventDockControl, kCGSEventGesture
         ),
         callback: eventTapCallback,
@@ -142,7 +142,6 @@ func markSynthetic(_ event: CGEvent) {
   }
 
   func stop() {
-    ScrollTap.shared.stop()
     if let tap = eventTap {
       CGEvent.tapEnable(tap: tap, enable: false)
       if let src = runLoopSrc {

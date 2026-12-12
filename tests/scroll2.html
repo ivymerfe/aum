@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Scroll test</title>
+    <style>
+      body {
+        margin: 0;
+        display: flex;
+        height: 100vh;
+        font: 14px monospace;
+        background: #111;
+        color: #ddd;
+      }
+      #box {
+        flex: 1;
+        overflow-y: scroll;
+        padding: 16px;
+        background: #fff;
+        color: #222;
+        font: 16px/1.5 sans-serif;
+      }
+      #side {
+        width: 420px;
+        display: flex;
+        flex-direction: column;
+      }
+      #log {
+        flex: 1;
+        overflow: auto;
+        margin: 0;
+        padding: 8px;
+        white-space: pre-wrap;
+      }
+      button {
+        margin: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="box"></div>
+    <div id="side">
+      <button id="clear">Clear</button>
+      <pre id="log"></pre>
+    </div>
+    <script>
+      const LAG_RATIO = 1.6;
+      const LAG_MIN_MS = 3;
+      const JUMP_RATIO = 0.6;
+      const JUMP_MIN_PX = 3;
+      const IDLE_FRAMES = 8;
+      const MIN_SAMPLES = 10;
+
+      const box = document.getElementById("box");
+      const logEl = document.getElementById("log");
+      document.getElementById("clear").onclick = () => {
+        logEl.textContent = "";
+      };
+
+      let html = "";
+      for (let i = 1; i <= 600; i++) {
+        html += `<p>${i}. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>`;
+      }
+      box.innerHTML = html;
+
+      let buf = [];
+      let prev = null;
+      let win = [];
+      let dts = [];
+      let zeros = 0;
+      let t0 = 0;
+      let frames = 0;
+      let sessionStart = 0;
+      let stats = null;
+
+      function median(a) {
+        const s = a.slice().sort((x, y) => x - y);
+        return s[s.length >> 1];
+      }
+
+      function note(t, kind, text) {
+        buf.push(
+          `+${(t - sessionStart).toFixed(0).padStart(5)}ms ${kind.padEnd(8)} ${text}`,
+        );
+        stats[kind] = (stats[kind] || 0) + 1;
+      }
+
+      function evalMiddle(a, b, c) {
+        const ref = dts.length >= MIN_SAMPLES ? median(dts) : 0;
+        if (ref && b.dt > ref * LAG_RATIO && b.dt - ref > LAG_MIN_MS) {
+          note(b.t, "LAG", `dt=${b.dt.toFixed(1)}ms ref=${ref.toFixed(1)}ms`);
+        }
+        if (b.dy === 0 && a.dy !== 0 && c.dy !== 0) {
+          note(
+            b.t,
+            "STALL",
+            `dy=0 between ${a.dy.toFixed(1)} and ${c.dy.toFixed(1)}`,
+          );
+          return;
+        }
+        if (
+          a.dy !== 0 &&
+          b.dy !== 0 &&
+          Math.sign(a.dy) !== Math.sign(b.dy) &&
+          Math.abs(a.dy) > 2 &&
+          Math.abs(b.dy) > 2
+        ) {
+          note(b.t, "REVERSE", `${a.dy.toFixed(1)} -> ${b.dy.toFixed(1)}`);
+          return;
+        }
+        const v1 = a.dy / a.dt;
+        const v2 = b.dy / b.dt;
+        const big = Math.max(Math.abs(v1), Math.abs(v2));
+        if (
+          big > 0 &&
+          Math.abs(v2 - v1) > JUMP_RATIO * big &&
+          Math.max(Math.abs(a.dy), Math.abs(b.dy)) > JUMP_MIN_PX &&
+          b.dy !== 0 &&
+          a.dy !== 0
+        ) {
+          note(
+            b.t,
+            "JUMP",
+            `dy ${a.dy.toFixed(1)} -> ${b.dy.toFixed(1)} (v ${v1.toFixed(2)} -> ${v2.toFixed(2)} px/ms)`,
+          );
+        }
+      }
+
+      function endSession() {
+        if (stats) {
+          const total = Object.values(stats).reduce((x, y) => x + y, 0);
+          const head = `--- scroll ended: ${frames} frames, ${total} issues ${JSON.stringify(stats)}`;
+          logEl.textContent +=
+            head + "\n" + buf.join("\n") + (buf.length ? "\n" : "");
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+        buf = [];
+        win = [];
+        dts = [];
+        prev = null;
+        stats = null;
+        zeros = 0;
+        frames = 0;
+      }
+
+      function tick(t) {
+        const y = box.scrollTop;
+        if (!prev) {
+          prev = { y, t };
+          zeros = 0;
+          if (lastY !== y) {
+            lastY = y;
+          }
+          requestAnimationFrame(tick);
+          return;
+        }
+        const dy = y - prev.y;
+        const dt = t - prev.t;
+        prev = { y, t };
+
+        if (!stats) {
+          if (dy !== 0) {
+            stats = {};
+            sessionStart = t;
+            frames = 0;
+            zeros = 0;
+            win = [];
+            dts = [];
+          }
+          requestAnimationFrame(tick);
+          return;
+        }
+
+        frames++;
+        zeros = dy === 0 ? zeros + 1 : 0;
+
+        if (zeros >= IDLE_FRAMES) {
+          endSession();
+          requestAnimationFrame(tick);
+          return;
+        }
+
+        win.push({ t, dt, dy });
+        if (dy !== 0) {
+          dts.push(dt);
+          if (dts.length > 60) dts.shift();
+        }
+        if (win.length > 3) win.shift();
+        if (win.length === 3) evalMiddle(win[0], win[1], win[2]);
+
+        requestAnimationFrame(tick);
+      }
+
+      let lastY = box.scrollTop;
+      requestAnimationFrame(tick);
+    </script>
+  </body>
+</html>
