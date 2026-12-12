@@ -241,7 +241,6 @@ struct WindowInfo {
             _ = SpaceUtility.focusRelative(right: to > from, count: abs(to - from))
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 50_000_000)
-                log.info("pid: \(window.pid)")
                 NSRunningApplication(processIdentifier: window.pid)?.activate()
             }
         } else {
@@ -271,7 +270,7 @@ struct WindowInfo {
                 let id = w[kCGWindowNumber as String] as? UInt32,
                 let b = w[kCGWindowBounds as String] as? [String: Any],
                 let width = b["Width"] as? Double, let height = b["Height"] as? Double,
-                width > 100, height > 100
+                width > 200, height > 200
             else { return nil }
             return (id, pid)
         }
