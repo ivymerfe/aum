@@ -13,7 +13,7 @@ import CoreGraphics
   }
 
   private static let keys: [Int64: Action] = [
-    1: .fullscreen, 8: .close, 7: .minimize, 9: .maximize,
+    1: .fullscreen, 12: .close, 7: .minimize, 9: .maximize,
   ]
 
   private var saved: [Int: CGRect] = [:]

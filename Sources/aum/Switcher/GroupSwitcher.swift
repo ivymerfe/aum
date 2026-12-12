@@ -3,10 +3,11 @@ import CoreGraphics
 @MainActor final class GroupSwitcher {
     static let shared = GroupSwitcher()
 
-    private static let targets: [Int64: KeyGroup] = [
-        48: .tab, 18: .n1, 13: .w, 2: .d, 14: .e, 15: .r, 3: .f, 19: .n2, 20: .n3, 12: .q, 21: .n4,
+    private static let groups: [Int64: AppGroup] = [
+        50: .terminal, 13: .finder, 14: .browser, 18: .code, 15: .other,
     ]
-    static let keys = Set(targets.keys)
+    private static let indices: [Int64: Int] = [19: 0, 20: 1, 21: 2, 23: 3]
+    static let keys = Set(groups.keys).union(indices.keys)
 
     private var swallowed: Set<Int64> = []
 
@@ -14,7 +15,7 @@ import CoreGraphics
         let code = event.getIntegerValueField(.keyboardEventKeycode)
         if type == .keyUp { return swallowed.remove(code) != nil }
         guard type == .keyDown, Config.shared.groupSwitcher, Config.shared.altKeys,
-            let group = Self.targets[code]
+            Self.keys.contains(code)
         else { return false }
         let flags = event.flags
         guard flags.contains(.maskAlternate),
@@ -22,7 +23,11 @@ import CoreGraphics
         else { return false }
         swallowed.insert(code)
         if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
-            SpaceSwitcher.shared.keyNext(group, backward: flags.contains(.maskShift))
+            if let group = Self.groups[code] {
+                SpaceSwitcher.shared.keyNext(group, backward: flags.contains(.maskShift))
+            } else if let index = Self.indices[code] {
+                SpaceSwitcher.shared.keyIndex(index)
+            }
         }
         return true
     }
