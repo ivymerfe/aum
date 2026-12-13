@@ -72,18 +72,15 @@ import os
     menu.addStayOpenItem(
       title: "WindowControls", isOn: config.windowControls,
       action: #selector(toggleWindowControls), target: self)
+    menu.addStayOpenItem(
+      title: "SideButtonNavigation", isOn: config.sideButtonNavigation,
+      action: #selector(toggleSideButtonNavigation), target: self)
 
     menu.addSeparator()
 
     menu.addStayOpenItem(
       title: "BetterDisplayRotation", isOn: config.betterDisplayRotation,
       action: #selector(toggleBetterDisplayRotation), target: self)
-    linearScrollingItem = menu.addStayOpenItem(
-      title: "LinearScrolling", isOn: config.linearScrolling,
-      action: #selector(toggleLinearScrolling), target: self)
-    smoothScrollingItem = menu.addStayOpenItem(
-      title: "SmoothScrolling", isOn: config.smoothScrolling,
-      action: #selector(toggleSmoothScrolling), target: self)
 
     menu.addSeparator()
 
@@ -131,22 +128,12 @@ import os
     config.windowControls = sender.state == .on
   }
 
+  @objc private func toggleSideButtonNavigation(_ sender: NSButton) {
+    config.sideButtonNavigation = sender.state == .on
+  }
+
   @objc private func toggleBetterDisplayRotation(_ sender: NSButton) {
     config.betterDisplayRotation = sender.state == .on
-  }
-
-  @objc private func toggleLinearScrolling(_ sender: NSButton) {
-    config.linearScrolling = sender.state == .on
-    config.smoothScrolling = false
-    smoothScrollingItem.state = .off
-    smoothScrollingItem.view?.needsDisplay = true
-  }
-
-  @objc private func toggleSmoothScrolling(_ sender: NSButton) {
-    config.smoothScrolling = sender.state == .on
-    config.linearScrolling = false
-    linearScrollingItem.state = .off
-    linearScrollingItem.view?.needsDisplay = true
   }
 
   @objc private func toggleCmdTabSwitcher(_ sender: NSButton) {

@@ -61,6 +61,7 @@ let Apps: [String: AppGroup] = [
     "net.kovidgoyal.kitty": .terminal,
     "com.apple.finder": .finder,
     "com.brave.Browser": .browser,
+    "com.google.Chrome": .browser,
     "com.apple.Safari": .browser,
     "com.microsoft.VSCode": .code,
     "com.jetbrains.intellij": .code,

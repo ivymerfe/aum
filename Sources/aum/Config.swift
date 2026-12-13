@@ -2,11 +2,9 @@
     @UserDefault var altKeys = true
     @UserDefault var layoutSwitcher = true
     @UserDefault var windowControls = true
+    @UserDefault var sideButtonNavigation = true
 
     @UserDefault var betterDisplayRotation = true
-    @UserDefault var linearScrolling = false
-    @UserDefault var smoothScrolling = true
-    @UserDefault var scrollSpeed = 200.0
 
     @UserDefault var cmdTabSwitcher = true
     @UserDefault var altTapSwitcher = true

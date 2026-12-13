@@ -79,6 +79,9 @@ func markSynthetic(_ event: CGEvent) {
     if WindowControls.shared.handleEvent(type: type, event: event) {
       return nil
     }
+    if SideButtonNavigation.shared.handleEvent(type: type, event: event) {
+      return nil
+    }
     if GroupSwitcher.shared.handleEvent(type: type, event: event) {
       return nil
     }
@@ -117,6 +120,7 @@ func markSynthetic(_ event: CGEvent) {
         options: .defaultTap,
         eventsOfInterest: .from(
           .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp,
+          .otherMouseDown, .otherMouseUp,
           .scrollWheel,
           .flagsChanged, .keyDown, .keyUp, kCGSEventDockControl, kCGSEventGesture
         ),
