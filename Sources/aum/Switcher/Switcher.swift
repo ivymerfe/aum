@@ -18,6 +18,10 @@ func SLSCopySpacesForWindows(_ cid: Int32, _ mask: Int32, _ wids: CFArray) -> Un
 func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>)
     -> AXError
 
+@_silgen_name("SLSWindowIsOrderedIn")
+func SLSWindowIsOrderedIn(_ cid: Int32, _ wid: UInt32, _ result: UnsafeMutablePointer<UInt8>)
+    -> Int32
+
 enum TouchGroup {
     case left
     case top
@@ -43,6 +47,7 @@ let DefaultTouchGroup: TouchGroup = .right
 let TouchGroups: [String: TouchGroup] = [
     "com.brave.Browser": .left,
     "com.apple.Safari": .left,
+    "com.google.Chrome": .left,
     "com.apple.finder": .top,
     "com.googlecode.iterm2": .bottom,
     "net.kovidgoyal.kitty": .bottom,
@@ -95,11 +100,15 @@ struct WindowInfo {
     }
 
     var lastGestureTime: CFAbsoluteTime = 0
+
     private var session: Session?
     private var mru: [UInt32] = []
     private var ordered: [UInt32] = []
     private var order: [UInt64] = []
     private var windows: [UInt32: WindowInfo] = [:]
+
+    private var virtualSpace: UInt64?
+    private var focusToken = 0
 
     func startTracking() {
         let center = NSWorkspace.shared.notificationCenter
@@ -116,7 +125,12 @@ struct WindowInfo {
 
     private func focusChanged() {
         guard CFAbsoluteTimeGetCurrent() - lastGestureTime >= Self.settleTime else { return }
+        virtualSpace = nil
         commit()
+        if let focused = focusedWindowID(), windows[focused] != nil {
+            promote(focused)
+            return
+        }
         if let active = scan() { promote(active) }
     }
 
@@ -230,23 +244,58 @@ struct WindowInfo {
         jump(from: s.current, to: target)
     }
 
+    private func currentSpaceID() -> UInt64? {
+        let settling = CFAbsoluteTimeGetCurrent() - lastGestureTime < Self.settleTime
+        if settling, let v = virtualSpace { return v }
+        let cid = CGSMainConnectionID()
+        guard cid != 0 else { return nil }
+        return SLSGetActiveSpace(cid)
+    }
+
     private func jump(from current: UInt32, to target: UInt32) {
         guard current != target,
-            let fromSpace = windows[current]?.space,
             let window = windows[target],
+            let fromSpace = currentSpaceID(),
             let from = order.firstIndex(of: fromSpace),
             let to = order.firstIndex(of: window.space)
         else { return }
         lastGestureTime = CFAbsoluteTimeGetCurrent()
-        if from != to {
+        virtualSpace = window.space
+        focusToken += 1
+        let token = focusToken
+        let switched = from != to
+        if switched {
             _ = SpaceUtility.focusRelative(right: to > from, count: abs(to - from))
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 50_000_000)
-                NSRunningApplication(processIdentifier: window.pid)?.activate()
-            }
-        } else {
-            NSRunningApplication(processIdentifier: window.pid)?.activate()
         }
+        Task { @MainActor in
+            if switched {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+            guard token == SpaceSwitcher.shared.focusToken else { return }
+            SpaceSwitcher.shared.raise(window)
+        }
+    }
+
+    private func raise(_ w: WindowInfo) {
+        lastGestureTime = CFAbsoluteTimeGetCurrent()
+        let app = AXUIElementCreateApplication(w.pid)
+        AXUIElementSetMessagingTimeout(app, 0.3)
+        var ref: CFTypeRef?
+        if AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &ref) == .success,
+            let list = ref as? [AXUIElement]
+        {
+            for el in list {
+                var id: CGWindowID = 0
+                if _AXUIElementGetWindow(el, &id) == .success, id == w.id {
+                    AXUIElementPerformAction(el, kAXRaiseAction as CFString)
+                    AXUIElementSetAttributeValue(el, kAXMainAttribute as CFString, kCFBooleanTrue)
+                    AXUIElementSetAttributeValue(
+                        el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                    break
+                }
+            }
+        }
+        NSRunningApplication(processIdentifier: w.pid)?.activate()
     }
 
     private func matches(_ id: UInt32, _ action: Action) -> Bool {
@@ -280,6 +329,7 @@ struct WindowInfo {
     private func focusedWindowID() -> UInt32? {
         guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
         let element = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(element, 0.3)
         var ref: CFTypeRef?
         guard
             AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString, &ref)
@@ -323,12 +373,15 @@ struct WindowInfo {
                 bundle = NSRunningApplication(processIdentifier: c.pid)?.bundleIdentifier ?? ""
                 bundles[c.pid] = bundle
             }
+            var isOrderedIn: UInt8 = 0
             guard !bundle.isEmpty,
+                SLSWindowIsOrderedIn(cid, c.id, &isOrderedIn) == 0, isOrderedIn != 0,
                 let raw = SLSCopySpacesForWindows(cid, 0x7, [NSNumber(value: c.id)] as CFArray)?
-                    .takeRetainedValue(),
-                let space = (raw as NSArray).compactMap({ ($0 as? NSNumber)?.uint64Value })
-                    .first(where: { spaceSet.contains($0) })
+                    .takeRetainedValue()
             else { continue }
+            let spaces = (raw as NSArray).compactMap { ($0 as? NSNumber)?.uint64Value }
+                .filter { spaceSet.contains($0) }
+            guard spaces.count == 1, let space = spaces.first else { continue }
             result[c.id] = WindowInfo(
                 id: c.id,
                 pid: c.pid,
