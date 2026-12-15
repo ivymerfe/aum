@@ -4,9 +4,9 @@ import CoreGraphics
     static let shared = GroupSwitcher()
 
     private static let groups: [Int64: AppGroup] = [
-        50: .terminal, 13: .finder, 14: .browser, 18: .code, 15: .other,
+        50: .terminal, 13: .finder, 14: .browser, 18: .code, 19: .other,
     ]
-    private static let indices: [Int64: Int] = [19: 0, 20: 1, 21: 2, 23: 3]
+    private static let indices: [Int64: Int] = [2: 0, 3: 1, 15: 2, 20: 3, 21: 4]
     static let keys = Set(groups.keys).union(indices.keys)
 
     private var swallowed: Set<Int64> = []
