@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-APP=aum.app
+APP=~/Applications/aum.app
 
 swift build -c debug
 mkdir -p $APP/Contents/MacOS $APP/Contents/Resources

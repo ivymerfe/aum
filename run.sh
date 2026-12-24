@@ -3,4 +3,4 @@
 ./build.sh
 
 killall aum
-open aum.app
+open ~/Applications/aum.app
