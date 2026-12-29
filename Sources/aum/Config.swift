@@ -5,6 +5,7 @@
     @UserDefault var sideButtonNavigation = true
 
     @UserDefault var betterDisplayRotation = true
+    @UserDefault var mouseScrolling = false
 
     @UserDefault var cmdTabSwitcher = true
     @UserDefault var altTapSwitcher = true

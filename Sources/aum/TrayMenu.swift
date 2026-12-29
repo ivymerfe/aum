@@ -79,6 +79,10 @@ import os
     menu.addSeparator()
 
     menu.addStayOpenItem(
+      title: "MouseScrolling", isOn: config.mouseScrolling,
+      action: #selector(toggleMouseScrolling), target: self)
+
+    menu.addStayOpenItem(
       title: "BetterDisplayRotation", isOn: config.betterDisplayRotation,
       action: #selector(toggleBetterDisplayRotation), target: self)
 
@@ -130,6 +134,10 @@ import os
 
   @objc private func toggleSideButtonNavigation(_ sender: NSButton) {
     config.sideButtonNavigation = sender.state == .on
+  }
+
+  @objc private func toggleMouseScrolling(_ sender: NSButton) {
+    config.mouseScrolling = sender.state == .on
   }
 
   @objc private func toggleBetterDisplayRotation(_ sender: NSButton) {

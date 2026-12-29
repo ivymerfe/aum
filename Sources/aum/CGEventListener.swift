@@ -100,6 +100,9 @@ func markSynthetic(_ event: CGEvent) {
     if TouchRightClick.shared.handleEvent(type: type, event: event) {
       return nil
     }
+    if MouseScrolling.shared.handleEvent(type: type, event: event) {
+      return nil
+    }
     if BetterDisplayRotation.shared.handleEvent(type: type, event: event) {
       return nil
     }
