@@ -16,6 +16,8 @@ import os
 
   private var linearScrollingItem: NSMenuItem!
   private var smoothScrollingItem: NSMenuItem!
+  private var activeBundleItem: NSMenuItem!
+  private var activeBundleId: String?
 
   private var timesHandledReopen = 0
 
@@ -35,12 +37,27 @@ import os
     return app
   }
 
+  func menuWillOpen(_ menu: NSMenu) {
+    let id = frontmostApp()?.bundleIdentifier
+    activeBundleId = id
+    activeBundleItem.title = id ?? "—"
+    activeBundleItem.isEnabled = id != nil
+  }
+
+  @objc private func copyActiveBundleId() {
+    guard let id = activeBundleId else { return }
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(id, forType: .string)
+  }
+
   private func createMenu() -> NSMenu {
     let menu = NSMenu()
     menu.delegate = self
     menu.autoenablesItems = false
 
     infoItem = menu.addItem(withTitle: "Aum v\(Self.version)")
+    activeBundleItem = menu.addItem(
+      withTitle: "—", action: #selector(copyActiveBundleId), target: self)
 
     menu.addSeparator()
 
