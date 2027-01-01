@@ -16,8 +16,8 @@ import os
 
   private var linearScrollingItem: NSMenuItem!
   private var smoothScrollingItem: NSMenuItem!
-  private var activeBundleItem: NSMenuItem!
-  private var activeBundleId: String?
+  private var activeAppItem: NSMenuItem!
+  private var activeApp: String?
 
   private var timesHandledReopen = 0
 
@@ -30,24 +30,25 @@ import os
     setupStatusItem()
   }
 
-  private func frontmostApp() -> NSRunningApplication? {
-    guard let app = NSWorkspace.shared.frontmostApplication,
-      app.bundleIdentifier != Bundle.main.bundleIdentifier
-    else { return nil }
-    return app
+  func frontmostOwnerName() -> String? {
+    guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
+    let windows =
+      CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+    return windows.first { ($0[kCGWindowOwnerPID as String] as? pid_t) == pid }?[
+      kCGWindowOwnerName as String] as? String
   }
 
   func menuWillOpen(_ menu: NSMenu) {
-    let id = frontmostApp()?.bundleIdentifier
-    activeBundleId = id
-    activeBundleItem.title = id ?? "—"
-    activeBundleItem.isEnabled = id != nil
+    let name = frontmostOwnerName();
+    activeApp = name
+    activeAppItem.title = name ?? "—"
+    activeAppItem.isEnabled = name != nil
   }
 
-  @objc private func copyActiveBundleId() {
-    guard let id = activeBundleId else { return }
+  @objc private func copyActiveAppName() {
+    guard let name = activeApp else { return }
     NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(id, forType: .string)
+    NSPasteboard.general.setString(name, forType: .string)
   }
 
   private func createMenu() -> NSMenu {
@@ -56,8 +57,8 @@ import os
     menu.autoenablesItems = false
 
     infoItem = menu.addItem(withTitle: "Aum v\(Self.version)")
-    activeBundleItem = menu.addItem(
-      withTitle: "—", action: #selector(copyActiveBundleId), target: self)
+    activeAppItem = menu.addItem(
+      withTitle: "—", action: #selector(copyActiveAppName), target: self)
 
     menu.addSeparator()
 

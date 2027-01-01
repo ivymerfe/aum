@@ -45,12 +45,10 @@ extension TouchGroup {
 let DefaultTouchGroup: TouchGroup = .right
 
 let TouchGroups: [String: TouchGroup] = [
-    "com.brave.Browser": .left,
-    "com.apple.Safari": .left,
-    "com.google.Chrome": .left,
-    "com.apple.finder": .top,
-    "com.googlecode.iterm2": .bottom,
-    "net.kovidgoyal.kitty": .bottom,
+    "Safari": .left,
+    "Google Chrome": .left,
+    "Finder": .top,
+    "kitty": .bottom,
 ]
 
 enum AppGroup {
@@ -62,17 +60,12 @@ enum AppGroup {
 }
 
 let Apps: [String: AppGroup] = [
-    "com.googlecode.iterm2": .terminal,
-    "net.kovidgoyal.kitty": .terminal,
-    "com.apple.finder": .finder,
-    "com.brave.Browser": .browser,
-    "com.google.Chrome": .browser,
-    "com.apple.Safari": .browser,
-    "com.microsoft.VSCode": .code,
-    "com.visualstudio.code.oss": .code,
-    "dev.zed.Zed": .code,
-    "com.jetbrains.intellij": .code,
-    "com.jetbrains.intellij.ce": .code,
+    "Safari": .browser,
+    "Google Chrome": .browser,
+    "Finder": .finder,
+    "kitty": .terminal,
+    "Code": .code,
+    "Zed": .code,
 ]
 
 struct WindowInfo {
@@ -301,18 +294,21 @@ struct WindowInfo {
         mru.insert(id, at: 0)
     }
 
-    private func candidates(_ options: CGWindowListOption) -> [(id: UInt32, pid: pid_t)] {
+    private func candidates(_ options: CGWindowListOption) -> [(
+        id: UInt32, pid: pid_t, appName: String
+    )] {
         guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]]
         else { return [] }
-        return list.compactMap { w -> (id: UInt32, pid: pid_t)? in
+        return list.compactMap { w -> (id: UInt32, pid: pid_t, appName: String)? in
             guard let pid = w[kCGWindowOwnerPID as String] as? Int32,
+                let name = w[kCGWindowOwnerName as String] as? String,
                 (w[kCGWindowLayer as String] as? Int) == 0,
                 let id = w[kCGWindowNumber as String] as? UInt32,
                 let b = w[kCGWindowBounds as String] as? [String: Any],
                 let width = b["Width"] as? Double, let height = b["Height"] as? Double,
                 width > 200, height > 200
             else { return nil }
-            return (id, pid)
+            return (id, pid, name)
         }
     }
 
@@ -353,15 +349,9 @@ struct WindowInfo {
         let position = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
 
         var result: [UInt32: WindowInfo] = [:]
-        var bundles: [pid_t: String] = [:]
         for c in candidates(.optionAll) {
-            let bundle =
-                bundles[c.pid]
-                ?? NSRunningApplication(processIdentifier: c.pid)?.bundleIdentifier ?? ""
-            bundles[c.pid] = bundle
             var isOrderedIn: UInt8 = 0
-            guard !bundle.isEmpty,
-                SLSWindowIsOrderedIn(cid, c.id, &isOrderedIn) == 0, isOrderedIn != 0,
+            guard SLSWindowIsOrderedIn(cid, c.id, &isOrderedIn) == 0, isOrderedIn != 0,
                 let raw = SLSCopySpacesForWindows(cid, 0x7, [NSNumber(value: c.id)] as CFArray)?
                     .takeRetainedValue()
             else { continue }
@@ -372,8 +362,8 @@ struct WindowInfo {
                 id: c.id,
                 pid: c.pid,
                 space: space,
-                group: Apps[bundle] ?? .other,
-                touch: TouchGroups[bundle] ?? DefaultTouchGroup
+                group: Apps[c.appName] ?? .other,
+                touch: TouchGroups[c.appName] ?? DefaultTouchGroup
             )
         }
         windows = result
