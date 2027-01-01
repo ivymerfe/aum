@@ -84,6 +84,9 @@ import os
     menu.addStayOpenItem(
       title: "AltKeys", isOn: config.altKeys, action: #selector(toggleAltKeys), target: self)
     menu.addStayOpenItem(
+      title: "SwapOptionCmd", isOn: config.swapOptionCommand,
+      action: #selector(toggleSwapOptionCommand), target: self)
+    menu.addStayOpenItem(
       title: "LayoutSwitcher", isOn: config.layoutSwitcher,
       action: #selector(toggleLayoutSwitcher), target: self)
     menu.addStayOpenItem(
@@ -138,6 +141,10 @@ import os
 
   @objc private func toggleAltKeys(_ sender: NSButton) {
     config.altKeys = sender.state == .on
+  }
+
+  @objc private func toggleSwapOptionCommand(_ sender: NSButton) {
+    config.swapOptionCommand = sender.state == .on
   }
 
   @objc private func toggleLayoutSwitcher(_ sender: NSButton) {

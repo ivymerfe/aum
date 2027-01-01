@@ -65,7 +65,7 @@ let restartLog = Logger(
     if !CGEventListener.shared.start() {
       log.error("Event tap failed: grant Accessibility permission and restart listeners")
     }
-    LayoutSwitcher.shared.reload()
+    KeyboardMapping.shared.start()
     checkForConflicts()
 
     let app = NSApplication.shared
@@ -106,8 +106,9 @@ let restartLog = Logger(
   private func startUnstableListeners() {
     registerTouchCallback()
     _ = CGEventListener.shared.start()
+    KeyboardMapping.shared.reload()
   }
-
+  
   private func stopUnstableListeners() {
     unregisterTouchCallback()
     CGEventListener.shared.stop()

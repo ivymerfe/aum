@@ -70,6 +70,7 @@ let Apps: [String: AppGroup] = [
     "com.apple.Safari": .browser,
     "com.microsoft.VSCode": .code,
     "com.visualstudio.code.oss": .code,
+    "dev.zed.Zed": .code,
     "com.jetbrains.intellij": .code,
     "com.jetbrains.intellij.ce": .code,
 ]

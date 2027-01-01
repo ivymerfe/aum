@@ -1,5 +1,6 @@
 @MainActor final class Config: ConfigCore {
     @UserDefault var altKeys = true
+    @UserDefault var swapOptionCommand = true
     @UserDefault var layoutSwitcher = true
     @UserDefault var windowControls = true
     @UserDefault var sideButtonNavigation = true

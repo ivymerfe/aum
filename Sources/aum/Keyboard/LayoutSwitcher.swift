@@ -1,35 +1,18 @@
 import Carbon
 
-@_silgen_name("IOHIDEventSystemClientCreate")
-private func IOHIDEventSystemClientCreate(_ allocator: CFAllocator?) -> UnsafeMutableRawPointer?
-
-@_silgen_name("IOHIDEventSystemClientSetProperty")
-private func IOHIDEventSystemClientSetProperty(
-  _ client: UnsafeMutableRawPointer, _ key: CFString, _ value: CFTypeRef
-) -> Bool
-
 @MainActor final class LayoutSwitcher {
   static let shared = LayoutSwitcher()
 
   private static let kF18KeyCode: Int64 = 79
 
   func reload() {
-    if Config.shared.layoutSwitcher {
-      Self.setKeyMapping([
-        [
-          "HIDKeyboardModifierMappingSrc": 0x7_0000_0039,
-          "HIDKeyboardModifierMappingDst": 0x7_0000_006D,
-        ]
-      ])
-    } else {
-      Self.setKeyMapping([])
-    }
+    KeyboardMapping.shared.reload()
   }
-  
+
   func handleEvent(type: CGEventType, event: CGEvent) -> Bool {
     guard Config.shared.layoutSwitcher else { return false }
     guard event.getIntegerValueField(.keyboardEventKeycode) == Self.kF18KeyCode else { return false }
-  
+
     if type == .keyDown {
       if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
         Self.switchToNextInputSource()
@@ -40,12 +23,6 @@ private func IOHIDEventSystemClientSetProperty(
       return true
     }
     return false
-  }
-
-  private static func setKeyMapping(_ mapping: [[String: Int]]) {
-    guard let client = IOHIDEventSystemClientCreate(kCFAllocatorDefault) else { return }
-    _ = IOHIDEventSystemClientSetProperty(client, "UserKeyMapping" as CFString, mapping as CFArray)
-    Unmanaged<AnyObject>.fromOpaque(client).release()
   }
 
   static func switchToNextInputSource() {
